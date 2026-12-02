@@ -15,9 +15,26 @@ Proof.
     by rewrite -Hnth H.
   - apply /typed_abs; eauto.
     by apply /IHtyped => ? [ | ? ] /=.
-  - apply /typed_let; eauto.
+  - apply /typed_let_poly; eauto.
     + by rewrite value_rename.
     + by apply /IHtyped => ? [ | ? ] /=.
+  - apply /typed_let_mono; eauto.
+    by apply /IHtyped2 => ? [ | ? ] /=.
+Qed.
+
+Lemma typed_subst_up M G G' s T0 :
+  ( forall x T, (forall d, nth d G x = T) ->
+    exists (L : seq _), forall s',
+    (forall x, exists2 y, s' x = typ_fvar y & y \notin L) ->
+    typed M G' (s x) (typ_open s' T) ) ->
+  forall x T, (forall d, nth d (T0 :: G) x = T) ->
+    exists (L : seq _), forall s',
+    (forall x, exists2 y, s' x = typ_fvar y & y \notin L) ->
+    typed M (T0 :: G') (up s x) (typ_open s' T).
+Proof.
+  move => Hnth [ ? /(_ (typ_fvar 0)) /= -> | ? ? /= /Hnth [ L ? ] ].
+  - exists [::] => ? Hs. apply /typed_var => //= x. by case (Hs x) => ? ->.
+  - exists L => ? ?. apply /typed_rename; eauto.
 Qed.
 
 Lemma typed_subst M G t T :
@@ -50,14 +67,12 @@ Proof.
     + by rewrite maximum_sup // !env_enum_fv_inE_aux typ_enum_fv_inE_aux Hin !orbT.
     + by rewrite maximum_sup // !env_enum_fv_inE_aux typ_enum_fv_inE_aux Hin.
   - apply /typed_abs; eauto.
-    apply /IHtyped => [ [ ? /(_ (typ_fvar 0)) /= -> | ? ? /= /Hnth [ L ? ] ] ].
-    + exists [::] => ? Hs. apply /typed_var => //= x. by case (Hs x) => ? ->.
-    + exists L => ? ?. apply /typed_rename; eauto.
-  - apply /typed_let; eauto.
+    exact /IHtyped /typed_subst_up.
+  - apply /typed_let_poly; eauto.
     + exact /value_subst.
-    + apply /IHtyped => [ [ ? /(_ (typ_fvar 0)) /= -> | ? ? /= /Hnth [ L' ? ] ] ].
-      * exists L => ? Hs. apply /typed_var => //= x. by case (Hs x) => ? ->.
-      * exists L' => ? ?. apply /typed_rename; eauto.
+    + exact /IHtyped /typed_subst_up.
+  - apply /typed_let_mono; eauto.
+    exact /IHtyped2 /typed_subst_up.
 Qed.
 
 Corollary typed_subst_single M G t t0 T T0 :
@@ -141,7 +156,15 @@ Proof.
     apply /typed_weaken_store; eauto.
   - exists M. repeat split; eauto.
     exact /(typed_subst_single _ _ _ _ _ _ H10 L).
+  - exists M. repeat split; eauto.
+    apply /(typed_subst_single _ _ _ _ _ _ H9 [::]) => ? _.
+    rewrite typ_open_bvar_eq => // ?.
+    by rewrite (typed_closed _ _ _ _ H7).
   - by move: (cbv_value _ _ _ _ H2 H6).
+  - move: (IHcbv _ H7) => [ M' [ ? [ ? [ ? ? ] ] ] ].
+    exists M'. repeat split; eauto.
+    apply /typed_let_mono; eauto.
+    apply /typed_weaken_store; eauto.
 Qed.
 
 Lemma canonical_arrow : forall v M T1 T2,
@@ -181,4 +204,5 @@ Proof.
   - move: (IHt1 _ H4) => [ /((canonical_ref _ _ _)^~H4) [ l ? ] | [ ? [ ? ? ] ] ]; subst; eauto.
     inversion H4. subst.
     move: (IHt2 _ H6) => [ ? | [ ? [ ? ? ] ] ]; eauto.
+  - move: (IHt1 _ H4) => [ ? | [ ? [ ? ? ] ] ]; eauto.
 Qed.
