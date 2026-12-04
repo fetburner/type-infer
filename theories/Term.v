@@ -189,22 +189,24 @@ Lemma cbv_inv H t H' t' :
   cbv H t H' t' ->
   match t with
   | trm_app t1 t2 =>
-      if ~~ value t1 then exists2 t1', cbv H t1 H' t1' & t' = trm_app t1' t2
-      else if ~~ value t2 then exists2 t2', cbv H t2 H' t2' & t' = trm_app t1 t2'
-      else exists2 t11, t1 = trm_abs t11 & H' = H /\ t' = subst (scons t2 var) t11
+      if value t1 then
+        if value t2 then exists2 t11, t1 = trm_abs t11 & H' = H /\ t' = subst (scons t2 var) t11
+        else exists2 t2', cbv H t2 H' t2' & t' = trm_app t1 t2'
+      else exists2 t1', cbv H t1 H' t1' & t' = trm_app t1' t2
   | trm_ref t1 =>
-      if ~~ value t1 then exists2 t1', cbv H t1 H' t1' & t' = trm_ref t1'
-      else H' = rcons H t1 /\ t' = trm_loc (size H)
+      if value t1 then H' = rcons H t1 /\ t' = trm_loc (size H)
+      else exists2 t1', cbv H t1 H' t1' & t' = trm_ref t1'
   | trm_deref t1 =>
-      if ~~ value t1 then exists2 t1', cbv H t1 H' t1' & t' = trm_deref t1'
-      else exists2 l, t1 = trm_loc l & H' = H /\ forall d, nth d H l = t'
+      if value t1 then exists2 l, t1 = trm_loc l & H' = H /\ forall d, nth d H l = t'
+      else exists2 t1', cbv H t1 H' t1' & t' = trm_deref t1'
   | trm_update t1 t2 =>
-      if ~~ value t1 then exists2 t1', cbv H t1 H' t1' & t' = trm_update t1' t2
-      else if ~~ value t2 then exists2 t2', cbv H t2 H' t2' & t' = trm_update t1 t2'
-      else exists2 l, t1 = trm_loc l & H' = set_nth trm_unit H l t2 /\ t' = trm_unit
+      if value t1 then
+        if value t2 then exists2 l, t1 = trm_loc l & H' = set_nth trm_unit H l t2 /\ t' = trm_unit
+        else exists2 t2', cbv H t2 H' t2' & t' = trm_update t1 t2'
+      else exists2 t1', cbv H t1 H' t1' & t' = trm_update t1' t2
   | trm_let t1 t2 =>
-      if ~~ value t1 then exists2 t1', cbv H t1 H' t1' & t' = trm_let t1' t2
-      else H' = H /\ t' = subst (scons t1 var) t2
+      if value t1 then H' = H /\ t' = subst (scons t1 var) t2
+      else exists2 t1', cbv H t1 H' t1' & t' = trm_let t1' t2
   | _ => False
   end.
 Proof.
