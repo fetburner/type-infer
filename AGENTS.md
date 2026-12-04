@@ -25,11 +25,15 @@ uv pip install --python .rocq-mcp/venv/bin/python ./.rocq-mcp/src
 
 Build with `opam exec --switch=type-infer -- dune build`. The `rocq` MCP server (`.mcp.json` for Claude Code, `.codex/config.toml` for Codex) runs rocq-mcp in that switch: read proof goals with `rocq_start`, `rocq_check`, and `rocq_step_multi` instead of guessing tactics, then confirm with `dune build`. Dune in that switch rewrites the formatting of `coq-type-infer.opam`; do not commit that diff on its own.
 
+## Proof style
+
+Proofs use SSReflect tactics only. The one exception is `eauto` together with the `Hint` declarations it relies on. Do not use `inversion`, `destruct`, `induction`, `intros`, `subst`, `f_equal`, `congruence`, `eexists`, `repeat`, or Coq's built-in `case (t)`. Invert `typed` and `cbv` derivations with `typed_inv` (`Typing.v`) and `cbv_inv` (`Term.v`). Both state their conclusion as a `match` on the term, so `/=` reduces it to the case for the term's constructor. When a proof needs a new shape, add an inversion or derived lemma; do not add premises to the typing rules.
+
 ## Upgrade boundaries
 
 The historical Coq 8.8–8.12 matrix was used for the initial CI port. The dependency-only upgrade targets Coq 8.16, 8.18–8.19 and MathComp 1.19 without changes to `theories/*.v`. Coq 8.17 is excluded for now because its tested release failed on the deprecated instance locality diagnostic.
 
-Coq 8.20 no longer infers typeclass arguments of lemmas named in `auto`/`eauto using` clauses ([coq/coq#18909](https://github.com/coq/coq/pull/18909)). `theories/Term.v` therefore uses `pose proof foo; eauto` instead of `eauto using foo` for lemmas that take `Rename`/`Subst` instances; keep that form in new proofs.
+Coq 8.20 no longer infers typeclass arguments of lemmas named in `auto`/`eauto using` clauses ([coq/coq#18909](https://github.com/coq/coq/pull/18909)). Do not name lemmas that take `Rename`/`Subst` instances in `eauto using`; apply them explicitly with `exact:`, as `theories/Term.v` does.
 
 MathComp 2 declares structures with Hierarchy Builder: `theories/Types.v` registers `typ` as an `eqType` via `HB.instance Definition _ := hasDecEq.Build typ typ_eqP`; use that form, not the removed `EqMixin`/`EqType`, for new instances.
 
