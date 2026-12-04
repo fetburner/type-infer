@@ -281,10 +281,9 @@ Lemma typ_subst_open_distr s s' T :
   (forall x, x \in typ_fv T -> forall y, y \in typ_bv (s x) -> s' y = typ_bvar y) ->
   typ_subst s (typ_open s' T) = typ_open (typ_subst s \o s') (typ_subst s T).
 Proof.
-  elim: T => //= [ x | T IHT | T1 IHT1 T2 IHT2 ] Hclose.
+  elim: T => //= [ x | T IHT /IHT -> // | T1 IHT1 T2 IHT2 ] Hclose.
   - rewrite typ_open_bvar_eq => //= ? ?.
     by rewrite (Hclose x) // inE eqxx.
-  - by rewrite IHT.
   - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ?;
     rewrite -topredE => /= Hin ?;
     apply /Hclose; by rewrite inE Hin ?orbT.
@@ -294,10 +293,9 @@ Lemma typ_open_subst_distr s s' T :
   (forall x, x \in typ_bv T -> forall y, y \in typ_fv (s x) -> s' y = typ_fvar y) ->
   typ_open s (typ_subst s' T) = typ_subst (typ_open s \o s') (typ_open s T).
 Proof.
-  elim: T => //= [ n | T IHT | T1 IHT1 T2 IHT2 ] Hfresh.
+  elim: T => //= [ n | T IHT /IHT -> // | T1 IHT1 T2 IHT2 ] Hfresh.
   - rewrite typ_subst_fvar_eq => //= ? ?.
     by rewrite (Hfresh n) //= inE eqxx.
-  - by rewrite IHT.
   - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ?;
     rewrite -topredE => /= Hin ?;
     apply /Hfresh; by rewrite inE Hin ?orbT.
