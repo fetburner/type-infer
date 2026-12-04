@@ -11,10 +11,10 @@ Lemma typed_rename M G t T :
   typed M G' (rename r t) T.
 Proof.
   elim => {G t T}
-    [ G | G x s T Hnth' Hs | G l T HT Hnth' | G t T1 T2 HT1 _ IHt
-    | G t1 t2 T1 T2 _ IHt1 _ IHt2 | G t T _ IHt | G t T _ IHt
-    | G t1 t2 T _ IHt1 _ IHt2 | L G t1 t2 T1 T2 Hv _ IHt1 _ IHt2
-    | G t1 t2 T1 T2 _ IHt1 _ IHt2 ] /= ? ? Hnth; eauto.
+    [ ? | ? ? ? ? Hnth' ? | ? ? ? ? ? | ? ? ? ? ? _ IHt
+    | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
+    | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
+    | ? ? ? ? ? _ ? _ IHt2 ] /= ? ? Hnth; eauto.
   - apply /typed_var => // ?.
     by rewrite -Hnth Hnth'.
   - apply /typed_abs; eauto.
@@ -51,17 +51,17 @@ Lemma typed_subst M G t T :
   typed M G' (subst s t) T.
 Proof.
   elim => {G t T}
-    [ G | G x s T Hnth' Hs | G l T HT Hnth' | G t T1 T2 HT1 _ IHt
-    | G t1 t2 T1 T2 _ IHt1 _ IHt2 | G t T _ IHt | G t T _ IHt
-    | G t1 t2 T _ IHt1 _ IHt2 | L G t1 t2 T1 T2 Hv _ IHt1 _ IHt2
-    | G t1 t2 T1 T2 _ IHt1 _ IHt2 ] /= s0 G' Hnth; eauto.
+    [ ? | ? ? s T Hnth' Hs | ? ? ? ? ? | ? ? ? ? ? _ IHt
+    | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
+    | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
+    | ? ? ? ? ? _ ? _ IHt2 ] /= ? G' Hnth; eauto.
   - move: (Hnth _ _ Hnth') => [ L Hs' ].
     rewrite -(env_subst_fvar M) -(env_subst_fvar G') -(typ_subst_fvar T)
     -!(env_subst_ext (fun x => if x <= maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L))) then typ_fvar x else s (x - maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).-1) typ_fvar) => [ | ? Hin | ? Hin ].
     + rewrite -(typ_subst_ext (fun x => if x <= maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L))) then typ_fvar x else s (x - maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).-1)) => [ | ? Hin ].
-      { rewrite -(typ_open_ext (typ_subst (fun x => if x <= maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L))) then typ_fvar x else s (x - maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).-1) \o (typ_fvar \o addn (maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).+1))) => [ | ? /typ_bv_subst_elim [ ? | [ z ] ] /= ].
-        - rewrite -typ_subst_open_distr => [ | z ? ? ].
-          + apply /typed_subst_typ => [ | z ? ].
+      { rewrite -(typ_open_ext (typ_subst (fun x => if x <= maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L))) then typ_fvar x else s (x - maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).-1) \o (typ_fvar \o addn (maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).+1))) => [ | ? /typ_bv_subst_elim [ ? | [ ? ] ] /= ].
+        - rewrite -typ_subst_open_distr => [ | ? ? ? ].
+          + apply /typed_subst_typ => [ | ? ? ].
             * apply: Hs' => y. apply: ex_intro2 => //. apply /negP => Hin.
               have : (maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).+1 + y <= (maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).
               { apply /maximum_sup.
@@ -111,59 +111,59 @@ Lemma preservation :
     size H' = size M' &
     forall i, typed M' G (nth trm_unit H' i) (nth typ_unit M' i)].
 Proof.
-  move => H M G Hsize Hstore t H' t'.
+  move => H M ? Hsize ? t H' t'.
   elim => {t H' t'}
-    [ t11 v2 Hv | H' t1 t1' t2 Hc IH | H' v1 t2 t2' Hv Hc IH
-    | v Hv | H' t t' Hc IH | l v Hnth | H' t t' Hc IH
-    | l v2 Hv | H' t1 t1' t2 Hc IH | H' v1 t2 t2' Hv Hc IH
-    | v1 t2 Hv | H' t1 t1' t2 Hc IH ] T /typed_inv /=.
-  - case => T1 /typed_inv [ T1' [ T2 [ [ <- <- ] HT1 Ht11 ] ] ] Hv2.
+    [ ? ? ? | ? ? ? ? ? IH | ? ? ? ? ? ? IH
+    | ? ? | ? ? ? ? IH | ? ? Hnth | ? ? ? ? IH
+    | l ? ? | ? ? ? ? ? IH | ? ? ? ? ? ? IH
+    | ? ? Hv | ? ? ? ? Hc IH ] ? /typed_inv /=.
+  - case => ? /typed_inv [ ? [ ? [ [ <- <- ] HT1 Ht11 ] ] ] ?.
     exists M; split => //.
     apply /(typed_subst_single _ _ _ _ _ _ Ht11 [::]) => ? _.
     by rewrite typ_open_bvar_eq => // ?; rewrite HT1.
-  - case => T1 /IH [ M' [ Ht1' HM' ? ? ] ] Ht2.
+  - case => ? /IH [ M' [ Ht1' HM' ? ? ] ] Ht2.
     exists M'; split => //.
     exact: typed_app Ht1' (typed_weaken_store _ _ _ _ Ht2 _ HM').
-  - case => T1 Ht1 /IH [ M' [ Ht2' HM' ? ? ] ].
+  - case => ? Ht1 /IH [ M' [ Ht2' HM' ? ? ] ].
     exists M'; split => //.
     exact: typed_app (typed_weaken_store _ _ _ _ Ht1 _ HM') Ht2'.
   - case => T0 -> Hv'.
-    have HM : forall x T, (forall d, nth d M x = T) -> forall d, nth d (rcons M T0) x = T.
-    { move => x T' Hnth d.
+    have ? : forall x T, (forall d, nth d M x = T) -> forall d, nth d (rcons M T0) x = T.
+    { move => x ? Hnth d.
       by move: nth_rcons (leqP (size M) x) (Hnth (if x == size M then T0 else d)) => -> [ /(nth_default _) -> | ]. }
-    exists (rcons M T0); split => // [ | | l ].
+    exists (rcons M T0); split => // [ | | ? ].
     + apply /typed_loc => [ | ? ]; first exact: typed_closed Hv'.
       by rewrite nth_rcons Hsize ltnn eqxx.
     + by rewrite !size_rcons Hsize.
     + rewrite !nth_rcons -Hsize.
       by case: ltngtP => // _; apply /(typed_weaken_store M).
-  - case => T0 -> /IH [ M' [ ? ? ? ? ] ].
+  - case => ? -> /IH [ M' [ ? ? ? ? ] ].
     by exists M'; split => //; apply /typed_ref.
-  - case /typed_inv => T0 [ [ <- ] _ HnthM ].
+  - case /typed_inv => ? [ [ <- ] _ HnthM ].
     rewrite -(Hnth trm_unit) -(HnthM typ_unit).
     by exists M.
   - case /IH => M' [ ? ? ? ? ].
     by exists M'; split => //; apply /typed_deref.
-  - case => T0 [ -> /typed_inv [ T' [ [ <- ] _ HnthM ] ] Hv2 ].
+  - case => ? [ -> /typed_inv [ ? [ [ <- ] _ HnthM ] ] ? ].
     exists M; split => // [ | l' ].
     + rewrite size_set_nth -Hsize.
       apply /maxn_idPr.
-      case: (leqP (size H) l) => // Hleq.
+      case: (leqP (size H) l) => // ?.
       move: (HnthM typ_unit).
       by rewrite -(HnthM (typ_fvar 0)) !nth_default -?Hsize.
     + rewrite nth_set_nth /=.
       case: (@eqP _ l' l) => [ -> | _ ] //.
       by rewrite (HnthM typ_unit).
-  - case => T0 [ -> /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ].
+  - case => ? [ -> /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ].
     exists M'; split => //.
     exact: typed_update Ht1' (typed_weaken_store _ _ _ _ Ht2 _ HM').
-  - case => T0 [ -> Ht1 /IH [ M' [ Ht2' HM' ? ? ] ] ].
+  - case => ? [ -> Ht1 /IH [ M' [ Ht2' HM' ? ? ] ] ].
     exists M'; split => //.
     exact: typed_update (typed_weaken_store _ _ _ _ Ht1 _ HM') Ht2'.
-  - rewrite Hv => -[ L [ T1 [ Ht1 Ht2 ] ] ].
+  - rewrite Hv => -[ L [ ? [ Ht1 Ht2 ] ] ].
     exists M; split => //.
     exact: typed_subst_single Ht2 L Ht1.
-  - rewrite (cbv_valueF Hc) => -[ T1 [ /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ] ].
+  - rewrite (cbv_valueF Hc) => -[ ? [ /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ] ].
     exists M'; split => //.
     exact: typed_let_mono Ht1' (typed_weaken_store _ _ _ _ Ht2 _ HM').
 Qed.
@@ -173,7 +173,7 @@ Lemma canonical_arrow : forall v M T1 T2,
   typed M [::] v (typ_arrow T1 T2) ->
   exists t, v = trm_abs t.
 Proof.
-  case => // [ | l | t ] ? ? ? _ /typed_inv //=; last by exists t.
+  case => // [ | ? | t ] ? ? ? _ /typed_inv //=; last by exists t.
   by case => ? [ ].
 Qed.
 
@@ -182,7 +182,7 @@ Lemma canonical_ref : forall v M T,
   typed M [::] v (typ_ref T) ->
   exists l, v = trm_loc l.
 Proof.
-  case => // [ | l | t ] ? ? _ /typed_inv //=; first by exists l.
+  case => // [ | l | ? ] ? ? _ /typed_inv //=; first by exists l.
   by case => ? [ ? [ ] ].
 Qed.
 
@@ -193,13 +193,13 @@ Lemma progress H M :
   typed M [::] t T ->
   value t \/ exists H' t', cbv H t H' t'.
 Proof.
-  move => Hsize Hstore t.
-  elim: t => [ | x | l | t IHt | t1 IHt1 t2 IHt2 | t IHt | t IHt | t1 IHt1 t2 IHt2 | t1 IHt1 t2 IHt2 ]
-    T /typed_inv /=; eauto.
+  move => Hsize ? t.
+  elim: t => [ | ? | ? | ? ? | ? IHt1 ? IHt2 | ? IHt | ? IHt | ? IHt1 ? IHt2 | ? IHt1 ? ? ]
+    ? /typed_inv /=; eauto.
   - case => ? [ ? [ Hnth _ _ ] ].
     move: (Hnth typ_unit).
     by rewrite -(Hnth (typ_bvar 0)) !nth_default.
-  - case => T1 Ht1 Ht2.
+  - case => ? Ht1 Ht2.
     move: (IHt1 _ Ht1) => [ /((canonical_arrow _ _ _ _)^~Ht1) [ ? -> ] | [ ? [ ? ? ] ] ]; eauto.
     move: (IHt2 _ Ht2) => [ ? | [ ? [ ? ? ] ] ]; eauto.
   - case => ? _ /IHt [ ? | [ ? [ ? ? ] ] ]; eauto.

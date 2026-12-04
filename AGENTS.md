@@ -27,7 +27,7 @@ Build with `opam exec --switch=type-infer -- dune build`. The `rocq` MCP server 
 
 ## Proof style
 
-Proofs use SSReflect tactics only. The one exception is `eauto` together with the `Hint` declarations it relies on. Do not use `inversion`, `destruct`, `induction`, `intros`, `subst`, `f_equal`, `congruence`, `eexists`, `repeat`, or Coq's built-in `case (t)`. Invert `typed` and `cbv` derivations with `typed_inv` (`Typing.v`) and `cbv_inv` (`Term.v`). Both state their conclusion as a `match` on the term, so `/=` reduces it to the case for the term's constructor. When a proof needs a new shape, add an inversion or derived lemma; do not add premises to the typing rules.
+Proofs use SSReflect tactics only. The one exception is `eauto` together with the `Hint` declarations it relies on. Do not use `inversion`, `destruct`, `induction`, `intros`, `subst`, `f_equal`, `congruence`, `eexists`, `repeat`, or Coq's built-in `case (t)`. Invert `typed` and `cbv` derivations with `typed_inv` (`Typing.v`) and `cbv_inv` (`Term.v`). Both state their conclusion as a `match` on the term, so `/=` reduces it to the case for the term's constructor. When a proof needs a new shape, add an inversion or derived lemma; do not add premises to the typing rules. In intro patterns, name only what the script refers to by name and write `?` for the rest. Put each branch's intros into the branching tactic's `[ … | … ]` pattern instead of starting its bullet with `move =>`.
 
 ## Upgrade boundaries
 

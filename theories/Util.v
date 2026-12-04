@@ -11,7 +11,7 @@ Section Rename.
   Lemma upnren_unfold r n : forall x,
     upnren r n x = if x < n then x else n + r (x - n).
   Proof.
-    elim: n => [ ? | n IHn [ | ? ] ] //=.
+    elim: n => [ ? | ? IHn [ | ? ] ] //=.
     - by rewrite subn0.
     - by rewrite IHn (fun_if succn).
   Qed.
@@ -34,7 +34,7 @@ Section Rename.
 
   Lemma upnren_id n : forall x, upnren id n x = x.
   Proof.
-    elim: n => [ | n IHn ] ? //=.
+    elim: n => [ | ? IHn ] ? //=.
     by rewrite (eq_upren _ id _ (fun _ => IHn _)) upren_id.
   Qed.
 
@@ -45,7 +45,7 @@ Section Rename.
   Lemma upnren_comp n : forall r r',
     upnren (r \o r') n =1 upnren r n \o upnren r' n.
   Proof.
-    elim: n => [ | n IHn ] ? ? ? //=.
+    elim: n => [ | ? IHn ] ? ? ? //=.
     by rewrite (eq_upren _ _ _ (fun _ => IHn _ _ _)) upren_comp.
   Qed.
 
@@ -95,7 +95,7 @@ Section Subst.
   Lemma upn_unfold s n : forall x,
     upn s n x = if x < n then var x else rename (addn n) (s (x - n)).
   Proof.
-    elim: n => [ ? | n IHn [ | ? ] ] //=.
+    elim: n => [ ? | ? IHn [ | ? ] ] //=.
     - by rewrite subn0 (eq_rename _ _ id) ?rename_id.
     - rewrite ltnS subSS IHn (fun_if (rename succn)) rename_var rename_rename_comp.
       congr (if _ then _ else _).
@@ -116,7 +116,7 @@ Section Subst.
 
   Lemma upn_var n : forall x, upn var n x = var x.
   Proof.
-    elim: n => [ | n IHn ] ? //=.
+    elim: n => [ | ? IHn ] ? //=.
     by rewrite (eq_up _ var _ (fun _ => IHn _)) up_var.
   Qed.
 
@@ -125,7 +125,7 @@ Section Subst.
 
   Lemma upn_upnren r n : var \o upnren r n =1 upn (var \o r) n.
   Proof.
-    elim: n => [ | n IHn ] ? //=.
+    elim: n => [ | ? IHn ] ? //=.
     by rewrite -(eq_up _ _ _ (fun _ => IHn _)) -up_upren.
   Qed.
 
@@ -136,7 +136,7 @@ Section Subst.
   Lemma upn_upnren_comp s r n :
     upn (s \o r) n =1 upn s n \o upnren r n.
   Proof.
-    elim: n => [ | n IHn ] ? //=.
+    elim: n => [ | ? IHn ] ? //=.
     by rewrite (eq_up _ _ _ (fun _ => IHn _)) up_upren_comp.
   Qed.
 
@@ -152,7 +152,7 @@ Section Subst.
   Lemma upnren_upn_comp r s n :
     upn (rename r \o s) n =1 rename (upnren r n) \o upn s n.
   Proof.
-    elim: n => [ | n IHn ] ? //=.
+    elim: n => [ | ? IHn ] ? //=.
     by rewrite (eq_up _ _ _ (fun _ => IHn _)) upren_up_comp.
   Qed.
 
@@ -223,7 +223,7 @@ Section Subst.
   Lemma upn_upn_comp s s' n :
     upn (subst s \o s') n =1 subst (upn s n) \o upn s' n.
   Proof.
-    elim: n => [ | n IHn ] ? //=.
+    elim: n => [ | ? IHn ] ? //=.
     by rewrite (eq_up _ _ _ (fun _ => IHn _)) up_up_comp.
   Qed.
 

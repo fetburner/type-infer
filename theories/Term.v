@@ -29,24 +29,24 @@ Fixpoint trm_rename r t :=
 Program Instance TrmRename : Rename trm :=
   { var := trm_var; rename := trm_rename }.
 Next Obligation.
-  elim: t r r' H => [ | n | l | t IH | t1 IH1 t2 IH2 | t IH | t IH | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 ] r r' Hr //=.
+  elim: t r r' H => [ | ? | ? | ? IH | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? IH2 ] ? ? Hr //=.
   - by rewrite Hr.
-  - congr trm_abs; apply: IH => x; apply: eq_upren => _; exact: Hr.
+  - congr trm_abs; apply: IH => ?; apply: eq_upren => _; exact: Hr.
   - by rewrite (IH1 _ _ Hr) (IH2 _ _ Hr).
   - by rewrite (IH _ _ Hr).
   - by rewrite (IH _ _ Hr).
   - by rewrite (IH1 _ _ Hr) (IH2 _ _ Hr).
-  - rewrite (IH1 _ _ Hr); congr trm_let; apply: IH2 => x; apply: eq_upren => _; exact: Hr.
+  - rewrite (IH1 _ _ Hr); congr trm_let; apply: IH2 => ?; apply: eq_upren => _; exact: Hr.
 Qed.
 
 Program Instance TrmRenameLemmas : RenameLemmas trm.
 Next Obligation.
-  elim: t => //= [ t IH | t1 -> t2 -> | t -> | t -> | t1 -> t2 -> | t1 -> t2 IH ] //.
+  elim: t => //= [ ? ? | ? -> ? -> | ? -> | ? -> | ? -> ? -> | ? -> ? ? ] //.
   - congr trm_abs; exact: rename_id_upren.
   - congr trm_let; exact: rename_id_upren.
 Qed.
 Next Obligation.
-  elim: t r r' => //= [ t IH | t1 IH1 t2 IH2 | t IH | t IH | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 ] r r'.
+  elim: t r r' => //= [ ? ? | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? ? ] ? ?.
   - congr trm_abs; exact: rename_rename_comp_upren.
   - by rewrite IH1 IH2.
   - by rewrite IH.
@@ -70,23 +70,23 @@ Fixpoint trm_subst s t :=
 
 Program Instance TrmSubst : Subst trm := { subst := trm_subst }.
 Next Obligation.
-  elim: t s s' H => [ | n | l | t IH | t1 IH1 t2 IH2 | t IH | t IH | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 ] s s' Hs //=.
-  - congr trm_abs; apply: IH => x; apply: eq_up => _; exact: Hs.
+  elim: t s s' H => [ | ? | ? | ? IH | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? IH2 ] ? ? Hs //=.
+  - congr trm_abs; apply: IH => ?; apply: eq_up => _; exact: Hs.
   - by rewrite (IH1 _ _ Hs) (IH2 _ _ Hs).
   - by rewrite (IH _ _ Hs).
   - by rewrite (IH _ _ Hs).
   - by rewrite (IH1 _ _ Hs) (IH2 _ _ Hs).
-  - rewrite (IH1 _ _ Hs); congr trm_let; apply: IH2 => x; apply: eq_up => _; exact: Hs.
+  - rewrite (IH1 _ _ Hs); congr trm_let; apply: IH2 => ?; apply: eq_up => _; exact: Hs.
 Qed.
 
 Program Instance TrmSubstLemmas : SubstLemmas trm.
 Next Obligation.
-  elim: t => //= [ t IH | t1 -> t2 -> | t -> | t -> | t1 -> t2 -> | t1 -> t2 IH ] //.
+  elim: t => //= [ ? ? | ? -> ? -> | ? -> | ? -> | ? -> ? -> | ? -> ? ? ] //.
   - congr trm_abs; exact: subst_id_up.
   - congr trm_let; exact: subst_id_up.
 Qed.
 Next Obligation.
-  elim: t r => //= [ t IH | t1 IH1 t2 IH2 | t IH | t IH | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 ] r.
+  elim: t r => //= [ ? ? | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? ? ] ?.
   - congr trm_abs; exact: rename_subst_up.
   - by rewrite IH1 IH2.
   - by rewrite IH.
@@ -95,7 +95,7 @@ Next Obligation.
   - rewrite IH1; congr trm_let; exact: rename_subst_up.
 Qed.
 Next Obligation.
-  elim: t r s => //= [ t IH | t1 IH1 t2 IH2 | t IH | t IH | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 ] r s.
+  elim: t r s => //= [ ? ? | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? ? ] ? ?.
   - congr trm_abs; exact: subst_rename_comp_up.
   - by rewrite IH1 IH2.
   - by rewrite IH.
@@ -104,7 +104,7 @@ Next Obligation.
   - rewrite IH1; congr trm_let; exact: subst_rename_comp_up.
 Qed.
 Next Obligation.
-  elim: t r s => //= [ t IH | t1 IH1 t2 IH2 | t IH | t IH | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 ] r s.
+  elim: t r s => //= [ ? ? | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? ? ] ? ?.
   - congr trm_abs; exact: rename_subst_comp_up.
   - by rewrite IH1 IH2.
   - by rewrite IH.
@@ -115,7 +115,7 @@ Qed.
 
 Program Instance TrmSubstLemmas' : SubstLemmas' trm.
 Next Obligation.
-  elim: t s s' => //= [ t IH | t1 IH1 t2 IH2 | t IH | t IH | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 ] s s'.
+  elim: t s s' => //= [ ? ? | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? ? ] ? ?.
   - congr trm_abs; exact: subst_subst_comp_up.
   - by rewrite IH1 IH2.
   - by rewrite IH.
@@ -210,29 +210,30 @@ Lemma cbv_inv H t H' t' :
   | _ => False
   end.
 Proof.
-  case=> {t H' t'} /=.
-  - by move=> t11 v2 ->; exists t11.
-  - by move=> H' t1 t1' t2 Hc; rewrite (cbv_valueF Hc); exists t1'.
-  - by move=> H' v1 t2 t2' -> Hc; rewrite (cbv_valueF Hc); exists t2'.
-  - by move=> v ->.
-  - by move=> H' t t' Hc; rewrite (cbv_valueF Hc); exists t'.
-  - by move=> l v Hnth; exists l.
-  - by move=> H' t t' Hc; rewrite (cbv_valueF Hc); exists t'.
-  - by move=> l v2 ->; exists l.
-  - by move=> H' t1 t1' t2 Hc; rewrite (cbv_valueF Hc); exists t1'.
-  - by move=> H' v1 t2 t2' -> Hc; rewrite (cbv_valueF Hc); exists t2'.
-  - by move=> v1 t2 ->.
-  - by move=> H' t1 t1' t2 Hc; rewrite (cbv_valueF Hc); exists t1'.
+  case=> {t H' t'} /= [ t11 ? -> | ? ? t1' ? Hc | ? ? ? t2' -> Hc
+    | ? -> | ? ? t' Hc | l ? ? | ? ? t' Hc
+    | l ? -> | ? ? t1' ? Hc | ? ? ? t2' -> Hc
+    | ? ? -> | ? ? t1' ? Hc ] //.
+  - by exists t11.
+  - by rewrite (cbv_valueF Hc); exists t1'.
+  - by rewrite (cbv_valueF Hc); exists t2'.
+  - by rewrite (cbv_valueF Hc); exists t'.
+  - by exists l.
+  - by rewrite (cbv_valueF Hc); exists t'.
+  - by exists l.
+  - by rewrite (cbv_valueF Hc); exists t1'.
+  - by rewrite (cbv_valueF Hc); exists t2'.
+  - by rewrite (cbv_valueF Hc); exists t1'.
 Qed.
 
 Lemma cbv_det H t H' t' :
   cbv H t H' t' ->
   forall H'' t'', cbv H t H'' t'' -> H' = H'' /\ t' = t''.
 Proof.
-  elim=> {t H' t'} /= [ t11 v2 Hv | H' t1 t1' t2 Hc IH | H' v1 t2 t2' Hv Hc IH
-    | v Hv | H' t t' Hc IH | l v Hnth | H' t t' Hc IH
-    | l v2 Hv | H' t1 t1' t2 Hc IH | H' v1 t2 t2' Hv Hc IH
-    | v1 t2 Hv | H' t1 t1' t2 Hc IH ] H'' t'' /cbv_inv /=.
+  elim=> {t H' t'} /= [ ? ? Hv | ? ? ? ? Hc IH | ? ? ? ? Hv Hc IH
+    | ? Hv | ? ? ? Hc IH | ? ? Hnth | ? ? ? Hc IH
+    | ? ? Hv | ? ? ? ? Hc IH | ? ? ? ? Hv Hc IH
+    | ? ? Hv | ? ? ? ? Hc IH ] ? ? /cbv_inv /=.
   - by rewrite Hv => -[ ? [ <- ] [ -> -> ] ].
   - by rewrite (cbv_valueF Hc) => -[ ? /IH [ -> -> ] -> ].
   - by rewrite Hv (cbv_valueF Hc) => -[ ? /IH [ -> -> ] -> ].

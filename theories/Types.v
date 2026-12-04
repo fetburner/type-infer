@@ -24,7 +24,7 @@ Fixpoint typ_eqb T1 T2 :=
 
 Lemma typ_eqP : Equality.axiom typ_eqb.
 Proof.
-  elim => [ | x | x | T1 IH | T11 IH1 T12 IH2 ] [ | y | y | T2 | T21 T22 ] /=;
+  elim => [ | ? | ? | ? IH | ? IH1 ? IH2 ] [ | ? | ? | T2 | ? ? ] /=;
   try by [ left | right ].
   - by apply: (iffP eqP) => [ -> | [ ] ].
   - by apply: (iffP eqP) => [ -> | [ ] ].
@@ -130,7 +130,7 @@ Lemma typ_subst_ext s s' T :
   { in typ_fv T, s =1 s' } ->
   typ_subst s T = typ_subst s' T.
 Proof.
-  elim: T => //= [ x | T IHT /IHT -> // | T1 IHT1 T2 IHT2 Hext ].
+  elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
   - apply. by rewrite inE eqxx.
   - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ?;
     rewrite -topredE => /= Hfv; apply /Hext;
@@ -217,7 +217,7 @@ Lemma typ_open_ext s s' T :
   { in typ_bv T, s =1 s' } ->
   typ_open s T = typ_open s' T.
 Proof.
-  elim: T => //= [ n | T IHT /IHT -> // | T1 IHT1 T2 IHT2 Hext ].
+  elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
   - apply. by rewrite inE eqxx.
   - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ?;
     rewrite -topredE => /= Hin; apply /Hext; by rewrite inE Hin ?orbT.
@@ -281,7 +281,7 @@ Lemma typ_subst_open_distr s s' T :
   (forall x, x \in typ_fv T -> forall y, y \in typ_bv (s x) -> s' y = typ_bvar y) ->
   typ_subst s (typ_open s' T) = typ_open (typ_subst s \o s') (typ_subst s T).
 Proof.
-  elim: T => //= [ x | T IHT /IHT -> // | T1 IHT1 T2 IHT2 ] Hclose.
+  elim: T => //= [ x | ? IHT /IHT -> // | ? IHT1 ? IHT2 ] Hclose.
   - rewrite typ_open_bvar_eq => //= ? ?.
     by rewrite (Hclose x) // inE eqxx.
   - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ?;
@@ -293,7 +293,7 @@ Lemma typ_open_subst_distr s s' T :
   (forall x, x \in typ_bv T -> forall y, y \in typ_fv (s x) -> s' y = typ_fvar y) ->
   typ_open s (typ_subst s' T) = typ_subst (typ_open s \o s') (typ_open s T).
 Proof.
-  elim: T => //= [ n | T IHT /IHT -> // | T1 IHT1 T2 IHT2 ] Hfresh.
+  elim: T => //= [ n | ? IHT /IHT -> // | ? IHT1 ? IHT2 ] Hfresh.
   - rewrite typ_subst_fvar_eq => //= ? ?.
     by rewrite (Hfresh n) //= inE eqxx.
   - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ?;
@@ -420,7 +420,7 @@ Section UnifyInner.
     exists2 s'', s' = s ++ s'' &
     typ_subst_seq (typ_fvar x) s' = typ_subst_seq T2 s'.
   Proof.
-    move => [ | [ z T ] s ] /=.
+    move => [ | [ ? ? ] s ] /=.
     - case: ifP => // Hin [ <- ] /=.
       rewrite eqxx typ_subst_single_notin ?Hin; eauto.
     - case Heq: (unify _ _ s) => [ ? | ] // [ <- ] /=.
@@ -445,12 +445,12 @@ Section UnifyInner.
     typ_subst_seq T1 s' = typ_subst_seq T2 s'.
   Proof.
     elim => /=
-      [ [ | ? ? ? /flex_rigid_sound [ ? -> -> ] | | | ]
-      | x [ ? ? /flex_rigid_sound | y ? ? /flex_flex_sound | ? ? ? /flex_rigid_sound | ? ? ? /flex_rigid_sound | ? ? ? ? /flex_rigid_sound ]
-      | x [ | ? ? ? /flex_rigid_sound [ ? -> -> ] | y ? ? | | ]
-      | T IHT [ | ? ? ? /flex_rigid_sound [ ? -> -> ] | | T' ? ? /IHT [ s'' ? Hsubst ] | ]
-      | T11 IHT11 T12 IHT12 [ | ? ? ? /flex_rigid_sound [ ? -> -> ] | | | T21 T22 s ? ] ] //; eauto.
-    - move => ? ? [ <- ]. exists [::] => //. by rewrite cats0.
+      [ [ ? ? [ <- ] | ? ? ? /flex_rigid_sound [ ? -> -> ] | | | ]
+      | ? [ ? ? /flex_rigid_sound | ? ? ? /flex_flex_sound | ? ? ? /flex_rigid_sound | ? ? ? /flex_rigid_sound | ? ? ? ? /flex_rigid_sound ]
+      | ? [ | ? ? ? /flex_rigid_sound [ ? -> -> ] | ? ? ? | | ]
+      | ? IHT [ | ? ? ? /flex_rigid_sound [ ? -> -> ] | | ? ? ? /IHT [ s'' ? Hsubst ] | ]
+      | ? IHT11 T12 IHT12 [ | ? ? ? /flex_rigid_sound [ ? -> -> ] | | | ? T22 s ? ] ] //; eauto.
+    - exists [::] => //. by rewrite cats0.
     - case: eqP => // -> [ <- ].
       exists [::] => //. by rewrite cats0.
     - exists s'' => //. by rewrite !typ_subst_seq_ref Hsubst.
@@ -496,7 +496,7 @@ Section UnifyInner.
     exists s0, forall T,
     typ_subst s' T = typ_subst s0 (typ_subst_seq T sd).
   Proof.
-    move => [ | [ z T ] s ] /= s' Huniq =>
+    move => [ | [ z ? ] ? ] /= s' Huniq =>
       [ ? | [ /andP [ Hz Hoccur ] [ HT Hvalid ] ] ] Hx HT2 Hunifies => [ | ? ].
     - case Hoccur : (x \in typ_fv T2).
       { by rewrite (unifies_occur _ _ _ Hunifies Hoccur) eqxx. }
@@ -507,18 +507,18 @@ Section UnifyInner.
       by case: (@eqP _ z x) => [ -> | ].
     - rewrite Hz Hoccur /=.
       have := typ_unify_complete _ _ _ _ _ _ (rem_uniq _ Huniq) Hvalid _ _ Hunifies.
-      case => [ | y | y | sd [ ? [ -> /= ] ] ].
+      case => [ | y | y | ? [ ? [ -> /= ] ] ].
       { rewrite size_rem // prednK //.
         case: posnP => [ /size0nil HL | // ].
         by rewrite HL in Hz. }
       { rewrite rem_filter // mem_filter /=.
-        case: (@eqP _ x z) => [ _ | /eqP Hxz ] /=.
+        case: (@eqP _ x z) => [ _ | /eqP ? ] /=.
         - case: (@eqP _ y z) => [ -> | ? /HT // ].
           by rewrite (negbTE Hoccur).
         - rewrite inE => /eqP ->.
           by rewrite Hx andbT. }
       { rewrite rem_filter // mem_filter /= => /typ_fv_subst_elim /= [ w ].
-        case: (@eqP _ w z) => /= [ _ | /eqP Hwz ].
+        case: (@eqP _ w z) => /= [ _ | /eqP ? ].
         - case: (@eqP _ y z) => /= [ -> | ? /HT // ].
           by rewrite (negbTE Hoccur).
         - rewrite inE => /eqP -> /HT2 ->.
@@ -539,10 +539,10 @@ Section UnifyInner.
     exists s0, forall T,
     typ_subst s' T = typ_subst s0 (typ_subst_seq T sd).
   Proof.
-    move => ? ? ? Hy ?.
+    move => ? ? ? ? ?.
     move: (flex_rigid_complete x (typ_fvar y) s s').
     rewrite /flex_rigid /flex_flex /= inE.
-    case: (@eqP _ x y) => [ -> | Hxy ].
+    case: (@eqP _ x y) => [ -> | ? ].
     - exists [::]. rewrite cats0. eauto.
     - apply => // [ ? | ].
       + by rewrite inE => /eqP ->.
@@ -562,7 +562,7 @@ Section UnifyInner.
     exists s0, forall T,
     typ_subst s' T = typ_subst s0 (typ_subst_seq T sd).
   Proof.
-    elim => [ | x | x | T11 IHT | T11 IHT11 T12 IHT12 ] [ | y | y | T21 | T21 T22 ] /= s s' Huniq Hvalid HT1 HT2 Hunifies.
+    elim => [ | ? | x | ? IHT | ? IHT11 ? IHT12 ] [ | ? | y | T21 | T21 T22 ] /= s s' ? ? HT1 HT2 Hunifies.
     - exists [::]. rewrite cats0. eauto.
     - apply /flex_rigid_complete => //=.
       apply /HT2. by rewrite inE.
@@ -583,7 +583,7 @@ Section UnifyInner.
     - move: Hunifies. rewrite typ_subst_seq_bvar typ_subst_seq_unit //.
     - apply /flex_rigid_complete => //=.
       apply /HT2. by rewrite inE.
-    - case: (@eqP _ x y) => [ _ | Hxy ].
+    - case: (@eqP _ x y) => [ _ | ? ].
       + exists [::]. rewrite cats0. eauto.
       + move: Hunifies. by rewrite !typ_subst_seq_bvar /= => -[ ].
     - move: Hunifies. rewrite typ_subst_seq_bvar typ_subst_seq_ref //.
@@ -593,7 +593,7 @@ Section UnifyInner.
       apply /HT2. by rewrite inE.
     - move: Hunifies. rewrite typ_subst_seq_ref typ_subst_seq_bvar //.
     - move: Hunifies. rewrite !typ_subst_seq_ref => -[ Hunifies ].
-      case: (IHT T21 s s') => // [ sd [ ? [ -> /= [ s'' Hgen ] ] ] ].
+      case: (IHT T21 s s') => // [ ? [ ? [ -> /= [ ? ? ] ] ] ].
       eauto.
     - move: Hunifies. rewrite typ_subst_seq_ref typ_subst_seq_arrow //.
     - move: Hunifies. rewrite typ_subst_seq_arrow typ_subst_seq_unit //.
@@ -601,7 +601,7 @@ Section UnifyInner.
       apply /HT2. by rewrite inE.
     - move: Hunifies. rewrite typ_subst_seq_arrow typ_subst_seq_bvar //.
     - move: Hunifies. rewrite typ_subst_seq_arrow typ_subst_seq_ref //.
-    - move: Hunifies. rewrite !typ_subst_seq_arrow => -[ Hunifies1 Hunifies2 ].
+    - move: Hunifies. rewrite !typ_subst_seq_arrow => -[ ? ? ].
       case: (IHT12 T22 s s') => // [ ? | ? | sd [ ? [ -> /= [ s'' Hgen ] ] ] ].
       { rewrite -topredE => /= Hin. by rewrite HT1 // inE Hin orbT. }
       { rewrite -topredE => /= Hin. by rewrite HT2 // inE Hin orbT. }
@@ -632,9 +632,9 @@ Section UnifyInner.
     flex_rigid x T2 s = Some s' ->
     bound_subst_seq s'.
   Proof.
-    move => [ ? ? /= | [ z T ] s /= [ HT ? ] HT2 ].
+    move => [ ? ? /= | [ z ? ] s /= [ HT ? ] HT2 ].
     - by case: ifP => // _ [ <- ].
-    - case Hunify: (unify _ _ s) => [ s0 | ] // [ <- ].
+    - case Hunify: (unify _ _ s) => [ ? | ] // [ <- ].
       split; eauto.
       apply: (typ_bv_unify _ _ _ _ _ _ _ Hunify) => // ? => [ | /typ_bv_subst_elim [ /HT2 // | [ y /= ] ] ].
       + by case: (x == z) => // /HT.
@@ -648,9 +648,8 @@ Section UnifyInner.
   Proof.
     move: (flex_rigid_bound x (typ_fvar y) s' s).
     rewrite /flex_rigid /flex_flex /= inE.
-    case: (x == y) => [ | Hflex_rigid ? ].
-    - by move => _ ? [ <- ].
-    - exact /Hflex_rigid.
+    case: (x == y) => [ _ ? [ <- ] // | Hflex_rigid ? ].
+    exact /Hflex_rigid.
   Qed.
 
   Lemma typ_unify_inner_bound : forall T1 T2 s s',
@@ -661,15 +660,14 @@ Section UnifyInner.
     bound_subst_seq s'.
   Proof.
     elim =>
-      [ [ | ? ? ? ? ? ? /flex_rigid_bound | | | ]
+      [ [ ? ? ? ? ? [ <- ] | ? ? ? ? ? ? /flex_rigid_bound | | | ]
       | ? [ ? ? ? ? ? /flex_rigid_bound | ? ? ? ? ? ? /flex_flex_bound | ? ? ? ? ? ? /flex_rigid_bound | ? ? ? ? ? ? /flex_rigid_bound | ? ? ? ? ? ? ? /flex_rigid_bound ]
       | x [ | ? ? ? ? ? ? /flex_rigid_bound | y ? ? ? ? ? | | ]
-      | T11 IHT [ | ? ? ? ? ? ? /flex_rigid_bound | | T21 s ? ? HT1 HT2 | ]
-      | T11 IHT11 T12 IHT12 [ | ? ? ? ? ? ? /flex_rigid_bound | | | T21 T22 s ? ? HT1 HT2 ] ] //=; eauto.
-    - by move => ? ? ? ? ? [ <- ].
+      | ? IHT [ | ? ? ? ? ? ? /flex_rigid_bound | | ? ? ? ? ? ? | ]
+      | ? IHT11 T12 IHT12 [ | ? ? ? ? ? ? /flex_rigid_bound | | | ? T22 s ? ? HT1 HT2 ] ] //=; eauto.
     - by case: (x == y) => // -[ <- ].
     - by apply /IHT.
-    - case Hunify: (typ_unify_inner T12 T22 s) => [ s0 | ] //=.
+    - case Hunify: (typ_unify_inner T12 T22 s) => [ ? | ] //=.
       apply /IHT11 => [ | ? | ? ].
       + apply: (IHT12 _ _ _ _ _ _ Hunify) => // ?;
         rewrite -topredE => /= Hin;
@@ -708,7 +706,7 @@ Lemma typ_unify_outer_complete :
   typ_subst s' T = typ_subst s0 (typ_subst_seq T sd).
 Proof.
   elim /(well_founded_induction (Wf_nat.well_founded_ltof _ (@size nat)))
-    => L IH n s s' T1 T2 Hleq Huniq Hvalid HT1 HT2 Hunifies.
+    => ? IH n ? ? T1 T2 Hleq ? ? HT1 HT2 Hunifies.
   case: (posnP n) Hleq => [ -> | Hpos ] Hleq /=.
   - rewrite (_ : T1 == T2).
     { exists [::]. rewrite cats0 /=. eauto. }
@@ -730,7 +728,7 @@ Lemma typ_unify_outer_bound L :
   typ_unify_outer n T1 T2 s = Some s' ->
   bound_subst_seq L s'.
 Proof.
-  elim => /= [ T1 T2 ? ?  | ? IH ].
+  elim => /= [ T1 T2 ? ? | ? ? ].
   - by case: (T1 == T2) => // ? ? ? [ <- ].
   - exact /typ_unify_inner_bound.
 Qed.
@@ -756,7 +754,7 @@ Theorem typ_unify_sound T1 T2 s :
   typ_subst s T1 = typ_subst s T2.
 Proof.
   rewrite /typ_unify.
-  case Hunify: (typ_unify_outer _ T1 T2 [::]) => [ s' | ] // [ <- ].
+  case Hunify: (typ_unify_outer _ T1 T2 [::]) => [ ? | ] // [ <- ].
   move: (typ_unify_outer_sound _ _ _ _ _ Hunify) => /= [ ? [ ?  ] ].
   by rewrite !typ_subst_seq_typ_subst.
 Qed.
@@ -767,8 +765,7 @@ Lemma typ_unify_complete_aux T1 T2 s :
   (exists s0, forall T, typ_subst s T = typ_subst s0 (typ_subst s' T)) /\
   (forall x y, x \in typ_fv (s' y) -> x = y \/ x \in typ_fv T1 \/ x \in typ_fv T2).
 Proof.
-  move => Hunifies.
-  rewrite /typ_unify.
+  rewrite /typ_unify => ?.
   case: (typ_unify_outer_complete (undup (typ_enum_fv T1 (typ_enum_fv T2 [::]))) (size (typ_enum_fv T1 (typ_enum_fv T2 [::]))) [::] s T1 T2)
     => //= [ | | ? | ? | sd [ Hvalid [ -> [ s0 Hgen ] ] ] ].
   - by rewrite size_undup.
@@ -787,15 +784,14 @@ Theorem typ_unify_complete T1 T2 s :
   exists s', typ_unify T1 T2 = Some s' /\
   exists s0, forall T, typ_subst s T = typ_subst s0 (typ_subst s' T).
 Proof.
-  move => /typ_unify_complete_aux [ s' [ -> [ Hgen _ ] ] ].
+  move => /typ_unify_complete_aux [ s' [ -> [ ? _ ] ] ].
   by exists s'.
 Qed.
 
 Theorem typ_fv_unify T1 T2 s (Hunify : typ_unify T1 T2 = Some s) :
   forall x y, x \in typ_fv (s y) -> x = y \/ x \in typ_fv T1 \/ x \in typ_fv T2.
 Proof.
-  move: (typ_unify_sound _ _ _ Hunify) (Hunify) => /typ_unify_complete_aux [ ? [ -> [ ] ] ].
-  by move => _ ? [ <- ].
+  by move: (typ_unify_sound _ _ _ Hunify) (Hunify) => /typ_unify_complete_aux [ ? [ -> [ ] ] ] _ ? [ <- ].
 Qed.
 
 Theorem typ_bv_unify T1 T2 s :
@@ -808,7 +804,7 @@ Proof.
     - apply.
     - apply /IH => // ? /typ_bv_subst_elim [ /HT | [ x ] ] //=.
       by case: (x == y) => // /HT0. }
-  case Hunify: (typ_unify_outer _ T1 T2 [::]) => [ s' | ] // [ <- ] ? x Hbv.
+  case Hunify: (typ_unify_outer _ T1 T2 [::]) => [ ? | ] // [ <- ] ? x Hbv.
   have : x \in typ_enum_bv T1 (typ_enum_bv T2 [::]).
   { apply: H Hbv => //.
     apply: typ_unify_outer_bound Hunify => // ?; rewrite !typ_enum_bv_inE_aux => -> //.
