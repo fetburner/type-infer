@@ -1,5 +1,4 @@
 From mathcomp Require Import boot.
-From Stdlib Require Wf_nat.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
@@ -87,11 +86,35 @@ Proof.
   by elim: ts IH => //= ? ? IHts [ IHt /IHts ]; rewrite !mem_cat has_cat IHt => ->; rewrite orbACA.
 Qed.
 
-Corollary tree_labels_subst_elim s t x :
-  x \in tree_labels (tree_subst s t) ->
-  x \in tree_labels t \/ exists2 y, x \in tree_labels (s y) & y \in tree_fv t.
+(* Renaming the label n to m commutes with substitutions on terms without n,
+   which shows that most general unifiers only use labels of their inputs. *)
+Fixpoint tree_relabel n m (t : tree) : tree :=
+  match t with
+  | tree_fvar x => tree_fvar x
+  | tree_node k ts => tree_node (if k == n then m else k) (map (tree_relabel n m) ts)
+  end.
+
+Lemma tree_relabel_subst n m s t :
+  tree_relabel n m (tree_subst s t) = tree_subst (tree_relabel n m \o s) (tree_relabel n m t).
 Proof.
-  rewrite tree_labels_subst => /orP [ | /hasP [ ? ] ]; eauto.
+  elim/GenTree.tree_ind: t => // ? ts IH /=.
+  congr tree_node. rewrite -!map_comp. by elim: ts IH => //= ? ? IHts [ -> /IHts -> ].
+Qed.
+
+Lemma tree_relabel_id n m t : n \notin tree_labels t -> tree_relabel n m t = t.
+Proof.
+  elim/GenTree.tree_ind: t => // ? ts IH /=.
+  rewrite inE negb_or eq_sym => /andP [ /negbTE -> Hts ]. congr tree_node.
+  elim: ts IH Hts => //= ? ? IHts [ IHt /IHts {}IHts ].
+  by rewrite mem_cat negb_or => /andP [ /IHt -> /IHts -> ].
+Qed.
+
+Lemma tree_labels_relabel n m t : n != m -> n \notin tree_labels (tree_relabel n m t).
+Proof.
+  move => ?. elim/GenTree.tree_ind: t => // ? ts IH /=.
+  rewrite inE negb_or. apply /andP. split.
+  - by case: ifP => [ _ | /negbT ]; rewrite // eq_sym.
+  - elim: ts IH => //= ? ? IHts [ IHt /IHts ]. by rewrite mem_cat negb_or IHt.
 Qed.
 
 Lemma tree_subst_single_notin u t x (Hnotin : x \notin tree_fv t) :
@@ -402,79 +425,6 @@ Section UnifyInner.
       rewrite eqxx. exact: unify_seq_complete.
   Qed.
 
-  Definition labels_subst_seq : seq (nat * tree) -> Prop :=
-    foldr (fun '(_, t) => and {subset tree_labels t <= L}) True.
-
-  Hypothesis tree_labels_unify :
-    forall t1 t2 s s',
-    labels_subst_seq s ->
-    {subset tree_labels t1 <= L} ->
-    {subset tree_labels t2 <= L} ->
-    unify t1 t2 s = Some s' ->
-    labels_subst_seq s'.
-
-  Lemma flex_rigid_labels x t2 s' : forall s,
-    labels_subst_seq s ->
-    {subset tree_labels t2 <= L} ->
-    flex_rigid x t2 s = Some s' ->
-    labels_subst_seq s'.
-  Proof.
-    move => [ ? ? /= | [ z ? ] s /= [ HT ? ] HT2 ].
-    - by case: ifP => // _ [ <- ].
-    - case Hunify: (unify _ _ s) => [ ? | ] // [ <- ].
-      split; eauto.
-      apply: (tree_labels_unify _ _ _ _ _ _ _ Hunify) => // ? => [ | /tree_labels_subst_elim [ /HT2 // | [ y /= ] ] ].
-      + by case: (x == z) => // /HT.
-      + by case: (y == z) => // /HT.
-  Qed.
-
-  Lemma flex_flex_labels x y s s' :
-    labels_subst_seq s ->
-    flex_flex x y s = Some s' ->
-    labels_subst_seq s'.
-  Proof.
-    move: (flex_rigid_labels x (tree_fvar y) s' s).
-    rewrite /flex_rigid /flex_flex /= inE.
-    case: (x == y) => [ _ ? [ <- ] // | Hflex_rigid ? ].
-    exact /Hflex_rigid.
-  Qed.
-
-  Lemma unify_seq_labels f : forall ts,
-    foldr (fun t => and (forall u s s',
-      labels_subst_seq s ->
-      {subset tree_labels t <= L} ->
-      {subset tree_labels u <= L} ->
-      f t u s = Some s' ->
-      labels_subst_seq s')) True ts ->
-    forall us s s',
-    labels_subst_seq s ->
-    {subset flatten (map tree_labels ts) <= L} ->
-    {subset flatten (map tree_labels us) <= L} ->
-    unify_seq f ts us s = Some s' ->
-    labels_subst_seq s'.
-  Proof.
-    elim => [ _ | ? ts IH [ Hf /IH {}IH ] ] [ | ? us ] //= s ? => [ ? _ _ [ <- ] // | ? HT1 HT2 ].
-    case Hunify: (unify_seq f ts us s) => [ ? | ] //=.
-    apply /Hf => [ | ? Hin | ? Hin ].
-    - apply: (IH _ _ _ _ _ _ Hunify) => // ? Hin;
-      [ apply /HT1 | apply /HT2 ]; by rewrite mem_cat Hin orbT.
-    - apply /HT1. by rewrite mem_cat Hin.
-    - apply /HT2. by rewrite mem_cat Hin.
-  Qed.
-
-  Lemma tree_unify_inner_labels : forall t1 t2 s s',
-    labels_subst_seq s ->
-    {subset tree_labels t1 <= L} ->
-    {subset tree_labels t2 <= L} ->
-    tree_unify_inner t1 t2 s = Some s' ->
-    labels_subst_seq s'.
-  Proof.
-    elim/GenTree.tree_ind =>
-      [ ? [ ? ? ? ? ? ? /flex_flex_labels | ? ? ? ? ? ? ? /flex_rigid_labels ]
-      | n ? ? [ ? ? ? ? ? ? /flex_rigid_labels | m ? ? ? ? HT1 HT2 ] ] /=; eauto.
-    case: (n == m) => //.
-    apply: unify_seq_labels => // ? Hin; [ apply /HT1 | apply /HT2 ]; by rewrite inE Hin orbT.
-  Qed.
 End UnifyInner.
 
 Fixpoint tree_unify_outer n t1 t2 s :=
@@ -505,32 +455,13 @@ Lemma tree_unify_outer_complete :
   exists s0, forall t,
   tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
 Proof.
-  elim /(well_founded_induction (Wf_nat.well_founded_ltof _ (@size nat)))
-    => ? IH n ? ? t1 t2 Hleq ? ? HT1 HT2 Hunifies.
-  case: (posnP n) Hleq => [ -> | Hpos ] Hleq /=.
+  move => L n. elim: n L => [ | ? IH ] ? ? ? t1 t2 Hleq ? ? HT1 HT2 Hunifies /=.
   - rewrite (_ : t1 == t2).
     { exists [::]. rewrite cats0 /=. eauto. }
     move: leqn0 Hleq HT1 HT2 Hunifies => -> /eqP /size0nil -> HT1 HT2.
     by rewrite !tree_subst_seq_tree_subst !tree_subst_comp !tree_subst_fvar_eq => [ -> | ? /HT2 | ? /HT1 ].
-  - rewrite -(prednK Hpos) /=.
-    apply /tree_unify_inner_complete => // ? Hlt ? ? ? ?.
-    apply /IH.
-    + exact /ltP.
-    + rewrite -ltnS (prednK Hpos).
-      exact: (leq_trans Hlt).
-Qed.
-
-Lemma tree_unify_outer_labels L :
-  forall n t1 t2 s s',
-  labels_subst_seq L s ->
-  {subset tree_labels t1 <= L} ->
-  {subset tree_labels t2 <= L} ->
-  tree_unify_outer n t1 t2 s = Some s' ->
-  labels_subst_seq L s'.
-Proof.
-  elim => /= [ t1 t2 ? ? | ? ? ].
-  - by case: (t1 == t2) => // ? ? ? [ <- ].
-  - exact /tree_unify_inner_labels.
+  - apply /tree_unify_inner_complete => // ? Hlt ? ? ? ?.
+    apply /IH. rewrite -ltnS. exact: (leq_trans Hlt).
 Qed.
 
 Definition tree_unify t1 t2 :=
@@ -599,16 +530,11 @@ Theorem tree_labels_unify t1 t2 s :
   tree_unify t1 t2 = Some s ->
   forall x n, n \in tree_labels (s x) -> n \in tree_labels t1 \/ n \in tree_labels t2.
 Proof.
-  rewrite /tree_unify.
-  have H : forall s L, labels_subst_seq L s -> forall n t, { subset tree_labels t <= L } -> n \in tree_labels (tree_subst_seq t s) -> n \in L.
-  { elim => [ ? ? ? ? | [ y ? ] ? IH ? /= [ HT0 ? ] ? ? HT  ].
-    - apply.
-    - apply /IH => // ? /tree_labels_subst_elim [ /HT | [ x ] ] //=.
-      by case: (x == y) => // /HT0. }
-  case Hunify: (tree_unify_outer _ t1 t2 [::]) => [ ? | ] // [ <- ] ? n Hlabel.
-  have : n \in tree_labels t1 ++ tree_labels t2.
-  { apply: H Hlabel => //.
-    apply: tree_unify_outer_labels Hunify => // ?; rewrite mem_cat => -> //.
-    by rewrite orbT. }
-  rewrite mem_cat => /orP [ ? | ? ]; eauto.
+  move => Hunify x n Hn. apply /orP /negPn /negP => /norP [ Ht1 Ht2 ].
+  have /tree_unify_complete [ ? [ ] ] :
+    tree_subst (tree_relabel n n.+1 \o s) t1 = tree_subst (tree_relabel n n.+1 \o s) t2.
+  { by rewrite -(tree_relabel_id _ n.+1 _ Ht1) -(tree_relabel_id _ n.+1 _ Ht2) -!tree_relabel_subst (tree_unify_sound _ _ _ Hunify). }
+  rewrite Hunify => - [ <- ] [ ? /(_ (tree_fvar x)) /= Heq ].
+  move: (tree_labels_relabel n n.+1 (s x) (negbT (ltn_eqF (ltnSn n)))).
+  by rewrite Heq tree_labels_subst Hn.
 Qed.
