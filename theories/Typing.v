@@ -310,9 +310,16 @@ Fixpoint typing n G t :=
   end.
 
 (* let f = fun x -> x in f f *)
-Eval compute in (typing 0 [::] (trm_let (trm_abs (trm_var 0)) (trm_app (trm_var 0) (trm_var 0)))).
+Example typing_let_poly_id :
+  omap (fun '(_, _, T) => T)
+    (typing 0 [::] (trm_let (trm_abs (trm_var 0)) (trm_app (trm_var 0) (trm_var 0))))
+  = Some (typ_arrow (typ_fvar 3) (typ_fvar 3)).
+Proof. by []. Qed.
+
 (* (fun f -> f f) (fun x -> x) *)
-Eval compute in (typing 0 [::] (trm_app (trm_abs (trm_app (trm_var 0) (trm_var 0))) (trm_abs (trm_var 0)))).
+Example typing_self_app :
+  typing 0 [::] (trm_app (trm_abs (trm_app (trm_var 0) (trm_var 0))) (trm_abs (trm_var 0))) = None.
+Proof. by []. Qed.
 
 (* typing_sound needs unifiers that introduce no bound variables. Renaming a
    bound variable y in s gives another unifier, which factors through s, but
