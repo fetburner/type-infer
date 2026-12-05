@@ -178,7 +178,7 @@ Inductive cbv H : trm -> seq trm -> trm -> Prop :=
       cbv H t1 H' t1' ->
       cbv H (trm_let t1 t2) H' (trm_let t1' t2).
 
-Hint Constructors cbv.
+Hint Constructors cbv : core.
 
 Lemma cbv_valueF {H t H' t'} :
   cbv H t H' t' ->

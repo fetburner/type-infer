@@ -103,7 +103,7 @@ Inductive typed M : env -> trm -> typ -> Prop :=
       typed M G t1 T1 ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2.
-Hint Constructors typed.
+Hint Constructors typed : core.
 
 Lemma typed_closed M G t T :
   typed M G t T ->
@@ -232,7 +232,7 @@ Proof.
       by rewrite HM HG HT1.
     + by rewrite andbF.
 Qed.
-Hint Resolve typed_subst_typ.
+Hint Resolve typed_subst_typ : core.
 
 Definition maximum := foldr maxn 0.
 
