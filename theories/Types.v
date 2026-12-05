@@ -35,63 +35,27 @@ Qed.
 
 HB.instance Definition _ := hasDecEq.Build typ typ_eqP.
 
-Fixpoint typ_fv T : pred nat :=
+Fixpoint typ_fv T : seq nat :=
   match T with
-  | typ_unit => pred0
-  | typ_fvar x => pred1 x
-  | typ_bvar _ => pred0
+  | typ_unit => [::]
+  | typ_fvar x => [:: x]
+  | typ_bvar _ => [::]
   | typ_ref T => typ_fv T
-  | typ_arrow T1 T2 => predU (typ_fv T1) (typ_fv T2)
+  | typ_arrow T1 T2 => typ_fv T1 ++ typ_fv T2
   end.
 
-Fixpoint typ_enum_fv T acc :=
+Fixpoint typ_bv T : seq nat :=
   match T with
-  | typ_unit => acc
-  | typ_fvar x => x :: acc
-  | typ_bvar x => acc
-  | typ_ref T => typ_enum_fv T acc
-  | typ_arrow T1 T2 => typ_enum_fv T1 (typ_enum_fv T2 acc) 
-  end.
-
-Fixpoint typ_bv T : pred nat :=
-  match T with
-  | typ_unit => pred0
-  | typ_fvar _ => pred0
-  | typ_bvar x => pred1 x
+  | typ_unit => [::]
+  | typ_fvar _ => [::]
+  | typ_bvar x => [:: x]
   | typ_ref T => typ_bv T
-  | typ_arrow T1 T2 => predU (typ_bv T1) (typ_bv T2)
+  | typ_arrow T1 T2 => typ_bv T1 ++ typ_bv T2
   end.
 
-Fixpoint typ_enum_bv T acc :=
-  match T with
-  | typ_unit => acc
-  | typ_fvar x => acc
-  | typ_bvar x => x :: acc
-  | typ_ref T => typ_enum_bv T acc
-  | typ_arrow T1 T2 => typ_enum_bv T1 (typ_enum_bv T2 acc)
-  end.
-
-Lemma typ_enum_fv_inE_aux x : forall T acc,
-  (x \in typ_enum_fv T acc) = (x \in typ_fv T) || (x \in acc).
-Proof.
-  elim => //= ? IHT1 ? IHT2 ?.
-  by rewrite IHT1 IHT2 inE orbA.
-Qed.
-
-Corollary typ_enum_fv_inE x T :
-  (x \in typ_enum_fv T [::]) = (x \in typ_fv T).
-Proof. by rewrite typ_enum_fv_inE_aux orbF. Qed.
-
-Lemma typ_enum_bv_inE_aux x : forall T acc,
-  (x \in typ_enum_bv T acc) = (x \in typ_bv T) || (x \in acc).
-Proof.
-  elim => //= ? IHT1 ? IHT2 ?.
-  by rewrite IHT1 IHT2 inE orbA.
-Qed.
-
-Corollary typ_enum_bv_inE x T :
-  (x \in typ_enum_bv T [::]) = (x \in typ_bv T).
-Proof. by rewrite typ_enum_bv_inE_aux orbF. Qed.
+Lemma mem_catP (T : eqType) (x : T) s1 s2 :
+  reflect (x \in s1 \/ x \in s2) (x \in s1 ++ s2).
+Proof. rewrite mem_cat. exact: orP. Qed.
 
 Fixpoint typ_subst s T :=
   match T with
@@ -132,9 +96,8 @@ Lemma typ_subst_ext s s' T :
 Proof.
   elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
   - apply. by rewrite inE eqxx.
-  - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ?;
-    rewrite -topredE => /= Hfv; apply /Hext;
-    by rewrite inE Hfv ?orbT.
+  - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hfv;
+    apply /Hext; by rewrite mem_cat Hfv ?orbT.
 Qed.
 
 Corollary typ_subst_fvar_eq s T :
@@ -149,25 +112,15 @@ Lemma typ_subst_comp s s' T :
   typ_subst s (typ_subst s' T) = typ_subst (typ_subst s \o s') T.
 Proof. by elim: T => //= [ ? -> | ? -> ? -> ]. Qed.
 
-Lemma typ_fv_subst_aux s T x acc :
-  has (fun y => x \in typ_fv (s y)) (typ_enum_fv T acc)
-  = has (fun y => x \in typ_fv (s y)) acc || (x \in typ_fv (typ_subst s T)).
-Proof.
-  rewrite orbC.
-  elim: T acc => //= ? IHT1 ? IHT2 ?.
-  by rewrite IHT1 IHT2 inE orbA.
-Qed.
-
-Corollary typ_fv_subst s T x :
-  (x \in typ_fv (typ_subst s T)) = has (fun y => x \in typ_fv (s y)) (typ_enum_fv T [::]).
-Proof. exact /Logic.eq_sym /typ_fv_subst_aux. Qed.
+Lemma typ_fv_subst s T x :
+  (x \in typ_fv (typ_subst s T)) = has (fun y => x \in typ_fv (s y)) (typ_fv T).
+Proof. by elim: T => //= [ ? | ? IHT1 ? IHT2 ]; rewrite ?orbF ?mem_cat ?has_cat ?IHT1 ?IHT2. Qed.
 
 Corollary typ_fv_subst_elim s T x :
   x \in typ_fv (typ_subst s T) ->
   exists2 y, x \in typ_fv (s y) & y \in typ_fv T.
 Proof.
-  rewrite typ_fv_subst => /hasP [ ? ].
-  rewrite typ_enum_fv_inE => /=. eauto.
+  rewrite typ_fv_subst => /hasP [ ? ]. eauto.
 Qed.
 
 Corollary typ_fv_subst_intro s T x y :
@@ -175,30 +128,23 @@ Corollary typ_fv_subst_intro s T x y :
   x \in typ_fv (s y) ->
   x \in typ_fv (typ_subst s T).
 Proof.
-  rewrite -typ_enum_fv_inE typ_fv_subst => ? ?.
+  rewrite typ_fv_subst => ? ?.
   apply /hasP. eauto.
 Qed.
 
-Lemma typ_bv_subst_aux s x T acc :
-  (x \in typ_bv (typ_subst s T)) || has (fun y => x \in typ_bv (s y)) acc
-  = (x \in typ_bv T) || has (fun y => x \in typ_bv (s y)) (typ_enum_fv T acc).
-Proof.
-  rewrite -!topredE /=.
-  elim: T acc => //= T1 IHT1 T2 IHT2 ?.
-  by rewrite (orbC (typ_bv T1 x) (typ_bv T2 x)) -!orbA -IHT1 IHT2 !orbA (orbC (typ_bv T2 x)).
-Qed.
-
-Corollary typ_bv_subst s x T :
+Lemma typ_bv_subst s x T :
   (x \in typ_bv (typ_subst s T))
-  = (x \in typ_bv T) || has (fun y => x \in typ_bv (s y)) (typ_enum_fv T [::]).
-Proof. by rewrite -typ_bv_subst_aux orbF. Qed.
+  = (x \in typ_bv T) || has (fun y => x \in typ_bv (s y)) (typ_fv T).
+Proof.
+  elim: T => //= [ ? | ? | ? IHT1 ? IHT2 ]; rewrite ?orbF //.
+  by rewrite !mem_cat has_cat IHT1 IHT2 orbACA.
+Qed.
 
 Corollary typ_bv_subst_elim s T x :
   x \in typ_bv (typ_subst s T) ->
   x \in typ_bv T \/ exists2 y, x \in typ_bv (s y) & y \in typ_fv T.
 Proof.
-  rewrite typ_bv_subst => /orP [ | /hasP [ ? ] ];
-  [ | rewrite typ_enum_fv_inE ]; eauto.
+  rewrite typ_bv_subst => /orP [ | /hasP [ ? ] ]; eauto.
 Qed.
 
 Corollary typ_bv_subst_intro_sub s T x y :
@@ -206,7 +152,7 @@ Corollary typ_bv_subst_intro_sub s T x y :
   x \in typ_bv (s y) ->
   x \in typ_bv (typ_subst s T).
 Proof.
-  rewrite typ_bv_subst -typ_enum_fv_inE => ? ?.
+  rewrite typ_bv_subst => ? ?.
   apply /orP /or_intror /hasP. eauto.
 Qed.
 
@@ -219,8 +165,8 @@ Lemma typ_open_ext s s' T :
 Proof.
   elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
   - apply. by rewrite inE eqxx.
-  - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ?;
-    rewrite -topredE => /= Hin; apply /Hext; by rewrite inE Hin ?orbT.
+  - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hin;
+    apply /Hext; by rewrite mem_cat Hin ?orbT.
 Qed.
 
 Corollary typ_open_bvar_eq s T :
@@ -234,47 +180,30 @@ Qed.
 Lemma typ_open_comp s s' T : typ_open s (typ_open s' T) = typ_open (typ_open s \o s') T.
 Proof. by elim: T => //= [ ? -> | ? -> ? -> ]. Qed.
 
-Lemma typ_bv_open_aux s x : forall T acc,
-  has (fun y => x \in typ_bv (s y)) (typ_enum_bv T acc)
-  = (x \in typ_bv (typ_open s T)) || has (fun y => x \in typ_bv (s y)) acc.
-Proof.
-  elim => //= ? IHT1 ? IHT2 ?.
-  by rewrite IHT1 IHT2 -orbA.
-Qed.
-
-Corollary typ_bv_open s T x :
-  (x \in typ_bv (typ_open s T))
-  = has (fun y => x \in typ_bv (s y)) (typ_enum_bv T [::]).
-Proof. by rewrite typ_bv_open_aux orbF. Qed.
+Lemma typ_bv_open s T x :
+  (x \in typ_bv (typ_open s T)) = has (fun y => x \in typ_bv (s y)) (typ_bv T).
+Proof. by elim: T => //= [ ? | ? IHT1 ? IHT2 ]; rewrite ?orbF ?mem_cat ?has_cat ?IHT1 ?IHT2. Qed.
 
 Lemma typ_bv_open_elim s T x :
   x \in typ_bv (typ_open s T) ->
   exists2 y, x \in typ_bv (s y) & y \in typ_bv T.
 Proof.
-  rewrite typ_bv_open => /hasP [ ? ].
-  rewrite typ_enum_bv_inE. eauto.
+  rewrite typ_bv_open => /hasP [ ? ]. eauto.
 Qed.
 
-Lemma typ_fv_open_aux s x T acc :
-  (x \in typ_fv (typ_open s T)) || has (fun y => x \in typ_fv (s y)) acc
-  = (x \in typ_fv T) || has (fun y => x \in typ_fv (s y)) (typ_enum_bv T acc).
-Proof.
-  rewrite -!topredE /=.
-  elim: T acc => //= T1 IHT1 T2 IHT2 ?.
-  by rewrite (orbC (typ_fv T1 x) (typ_fv T2 x)) -!orbA -IHT1 IHT2 !orbA (orbC (typ_fv T2 x)).
-Qed.
-
-Corollary typ_fv_open s x T :
+Lemma typ_fv_open s x T :
   (x \in typ_fv (typ_open s T))
-  = (x \in typ_fv T) || has (fun y => x \in typ_fv (s y)) (typ_enum_bv T [::]).
-Proof. by rewrite -typ_fv_open_aux orbF. Qed.
+  = (x \in typ_fv T) || has (fun y => x \in typ_fv (s y)) (typ_bv T).
+Proof.
+  elim: T => //= [ ? | ? | ? IHT1 ? IHT2 ]; rewrite ?orbF //.
+  by rewrite !mem_cat has_cat IHT1 IHT2 orbACA.
+Qed.
 
 Corollary typ_fv_open_elim s T x :
   x \in typ_fv (typ_open s T) ->
   x \in typ_fv T \/ exists2 y, x \in typ_fv (s y) & y \in typ_bv T.
 Proof.
-  rewrite typ_fv_open => /orP [ | /hasP [ ? ] ];
-  [ | rewrite typ_enum_bv_inE ]; eauto.
+  rewrite typ_fv_open => /orP [ | /hasP [ ? ] ]; eauto.
 Qed.
 
 Lemma typ_subst_open_distr s s' T :
@@ -284,9 +213,8 @@ Proof.
   elim: T => //= [ x | ? IHT /IHT -> // | ? IHT1 ? IHT2 ] Hclose.
   - rewrite typ_open_bvar_eq => //= ? ?.
     by rewrite (Hclose x) // inE eqxx.
-  - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ?;
-    rewrite -topredE => /= Hin ?;
-    apply /Hclose; by rewrite inE Hin ?orbT.
+  - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ? Hin ?;
+    apply /Hclose; by rewrite mem_cat Hin ?orbT.
 Qed.
 
 Lemma typ_open_subst_distr s s' T :
@@ -296,9 +224,8 @@ Proof.
   elim: T => //= [ n | ? IHT /IHT -> // | ? IHT1 ? IHT2 ] Hfresh.
   - rewrite typ_subst_fvar_eq => //= ? ?.
     by rewrite (Hfresh n) //= inE eqxx.
-  - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ?;
-    rewrite -topredE => /= Hin ?;
-    apply /Hfresh; by rewrite inE Hin ?orbT.
+  - congr (typ_arrow _ _ ); [ rewrite IHT1 | rewrite IHT2 ] => // ? Hin ?;
+    apply /Hfresh; by rewrite mem_cat Hin ?orbT.
 Qed.
 
 
@@ -312,14 +239,12 @@ Qed.
 Lemma unifies_occur_aux s x : forall T,
   x \in typ_fv T -> typ_size (typ_subst s T) <= typ_size (s x) -> T = typ_fvar x.
 Proof.
-  elim => /= [ | ? | ? | ? IHT /IHT IH Hsize | ? IHT1 ? IHT2 ].
-  - by rewrite inE.
+  elim => //= [ ? | ? IHT /IHT IH Hsize | ? IHT1 ? IHT2 ].
   - by rewrite inE => /eqP <-.
-  - by rewrite inE.
   - move: IH (Hsize) => -> /=.
     + by rewrite ltnn.
     + exact /ltnW.
-  - rewrite inE => /orP [ /IHT1 | /IHT2 ] IH Hsize;
+  - rewrite mem_cat => /orP [ /IHT1 | /IHT2 ] IH Hsize;
     move: IH (Hsize) => -> /=.
     + by rewrite ltnNge leq_addr.
     + exact: (leq_trans (leq_addr _ _) (ltnW Hsize)).
@@ -602,12 +527,12 @@ Section UnifyInner.
     - move: Hunifies. rewrite typ_subst_seq_arrow typ_subst_seq_bvar //.
     - move: Hunifies. rewrite typ_subst_seq_arrow typ_subst_seq_ref //.
     - move: Hunifies. rewrite !typ_subst_seq_arrow => -[ ? ? ].
-      case: (IHT12 T22 s s') => // [ ? | ? | sd [ ? [ -> /= [ s'' Hgen ] ] ] ].
-      { rewrite -topredE => /= Hin. by rewrite HT1 // inE Hin orbT. }
-      { rewrite -topredE => /= Hin. by rewrite HT2 // inE Hin orbT. }
-      case: (IHT11 T21 (s ++ sd) s'') => // [ ? | ? | | sd' [ ] ].
-      { rewrite -topredE => /= Hin. by rewrite HT1 // inE Hin. }
-      { rewrite -topredE => /= Hin. by rewrite HT2 // inE Hin. }
+      case: (IHT12 T22 s s') => // [ ? Hin | ? Hin | sd [ ? [ -> /= [ s'' Hgen ] ] ] ].
+      { by rewrite HT1 // mem_cat Hin orbT. }
+      { by rewrite HT2 // mem_cat Hin orbT. }
+      case: (IHT11 T21 (s ++ sd) s'') => // [ ? Hin | ? Hin | | sd' [ ] ].
+      { by rewrite HT1 // mem_cat Hin. }
+      { by rewrite HT2 // mem_cat Hin. }
       { by rewrite !typ_subst_seq_cat -!Hgen. }
       rewrite -!catA => ? [ -> [ s''' Hgen' ] ].
       exists (sd ++ sd'); do !split => //.
@@ -668,12 +593,11 @@ Section UnifyInner.
     - by case: (x == y) => // -[ <- ].
     - by apply /IHT.
     - case Hunify: (typ_unify_inner T12 T22 s) => [ ? | ] //=.
-      apply /IHT11 => [ | ? | ? ].
-      + apply: (IHT12 _ _ _ _ _ _ Hunify) => // ?;
-        rewrite -topredE => /= Hin;
-        [ apply /HT1 | apply /HT2 ]; by rewrite /= inE Hin orbT.
-      + rewrite -topredE => /= Hin. apply /HT1. by rewrite /= inE Hin.
-      + rewrite -topredE => /= Hin. apply /HT2. by rewrite /= inE Hin.
+      apply /IHT11 => [ | ? Hin | ? Hin ].
+      + apply: (IHT12 _ _ _ _ _ _ Hunify) => // ? Hin;
+        [ apply /HT1 | apply /HT2 ]; by rewrite mem_cat Hin orbT.
+      + apply /HT1. by rewrite mem_cat Hin.
+      + apply /HT2. by rewrite mem_cat Hin.
   Qed.
 End UnifyInner.
 
@@ -734,7 +658,7 @@ Proof.
 Qed.
 
 Definition typ_unify T1 T2 :=
-  omap (fun s => typ_subst_seq^~s \o typ_fvar) (typ_unify_outer (size (typ_enum_fv T1 (typ_enum_fv T2 [::]))) T1 T2 [::]).
+  omap (fun s => typ_subst_seq^~s \o typ_fvar) (typ_unify_outer (size (typ_fv T1 ++ typ_fv T2)) T1 T2 [::]).
 
 Lemma valid_subst_seq_fv : forall s L,
   uniq L ->
@@ -766,17 +690,17 @@ Lemma typ_unify_complete_aux T1 T2 s :
   (forall x y, x \in typ_fv (s' y) -> x = y \/ x \in typ_fv T1 \/ x \in typ_fv T2).
 Proof.
   rewrite /typ_unify => ?.
-  case: (typ_unify_outer_complete (undup (typ_enum_fv T1 (typ_enum_fv T2 [::]))) (size (typ_enum_fv T1 (typ_enum_fv T2 [::]))) [::] s T1 T2)
+  case: (typ_unify_outer_complete (undup (typ_fv T1 ++ typ_fv T2)) (size (typ_fv T1 ++ typ_fv T2)) [::] s T1 T2)
     => //= [ | | ? | ? | sd [ Hvalid [ -> [ s0 Hgen ] ] ] ].
   - by rewrite size_undup.
   - exact: undup_uniq.
-  - by rewrite mem_undup typ_enum_fv_inE_aux => ->.
-  - rewrite mem_undup !typ_enum_fv_inE_aux => ->. exact: orbT.
+  - by rewrite mem_undup mem_cat => ->.
+  - rewrite mem_undup mem_cat => ->. exact: orbT.
   - exists (typ_subst_seq^~sd \o typ_fvar).
     split => //; split => [ | ? ? /(valid_subst_seq_fv _ _ (undup_uniq _) Hvalid) /= /orP [ ] ].
     + exists s0 => ?. by rewrite Hgen typ_subst_seq_typ_subst.
     + rewrite inE => /eqP; eauto.
-    + rewrite mem_undup !typ_enum_fv_inE_aux in_nil => /orP [ -> | /orP [ -> | // ] ]; eauto.
+    + rewrite mem_undup mem_cat => /orP [ ? | ? ]; eauto.
 Qed.
 
 Theorem typ_unify_complete T1 T2 s :
@@ -805,9 +729,9 @@ Proof.
     - apply /IH => // ? /typ_bv_subst_elim [ /HT | [ x ] ] //=.
       by case: (x == y) => // /HT0. }
   case Hunify: (typ_unify_outer _ T1 T2 [::]) => [ ? | ] // [ <- ] ? x Hbv.
-  have : x \in typ_enum_bv T1 (typ_enum_bv T2 [::]).
+  have : x \in typ_bv T1 ++ typ_bv T2.
   { apply: H Hbv => //.
-    apply: typ_unify_outer_bound Hunify => // ?; rewrite !typ_enum_bv_inE_aux => -> //.
+    apply: typ_unify_outer_bound Hunify => // ?; rewrite mem_cat => -> //.
     by rewrite orbT. }
-  rewrite !typ_enum_bv_inE_aux in_nil => /orP [ -> | /orP [ -> | // ] ]; eauto.
+  rewrite mem_cat => /orP [ ? | ? ]; eauto.
 Qed.
