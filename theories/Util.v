@@ -237,13 +237,17 @@ Section Subst.
     subst (upn s n) (subst (upn s' n) t) = subst (upn (subst s \o s') n) t.
   Proof. by rewrite (eq_subst _ _ _ (upn_upn_comp _ _ _)). Qed.
 
-  Class SubstLemmas' :=
+  Class SubstCompLemmas :=
     { subst_subst_comp : forall t s s', subst s (subst s' t) = subst (subst s \o s') t }.
 End Subst.
 
 Arguments Subst term {RenameTerm}.
 Arguments SubstLemmas term {RenameTerm SubstTerm}.
-Arguments SubstLemmas' term {RenameTerm SubstTerm}.
+Arguments SubstCompLemmas term {RenameTerm SubstTerm}.
 
 Definition scons {A} (a : A) s x :=
   if x is x.+1 then s x else a.
+
+Lemma mem_catP (T : eqType) (x : T) s1 s2 :
+  reflect (x \in s1 \/ x \in s2) (x \in s1 ++ s2).
+Proof. rewrite mem_cat. exact: orP. Qed.

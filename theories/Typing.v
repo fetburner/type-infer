@@ -1,38 +1,24 @@
 From mathcomp Require Import boot.
-Require Import Types Term.
+Require Import Util Types Term.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
 
 Definition env := list typ.
-Definition store := env.
 
 Definition env_fv (G : env) := flatten (map typ_fv G).
-Definition env_bv (G : env) := flatten (map typ_bv G).
 
 Lemma env_fv_intro T x :
   x \in typ_fv T ->
   forall G, T \in G -> x \in env_fv G.
 Proof. move => ? ? ?. apply /flatten_mapP. by exists T. Qed.
 
-Lemma env_bv_intro T x :
-  x \in typ_bv T ->
-  forall G, T \in G -> x \in env_bv G.
-Proof. move => ? ? ?. apply /flatten_mapP. by exists T. Qed.
-
 Definition env_subst s := map (typ_subst s).
-Definition env_open s := map (typ_open s).
 
 Lemma env_subst_fvar G : env_subst typ_fvar G = G.
 Proof.
   rewrite /env_subst map_id_in // => ? ?.
   by rewrite typ_subst_fvar.
-Qed.
-
-Lemma env_open_bvar G : env_open typ_bvar G = G.
-Proof.
-  rewrite /env_open map_id_in // => ? ?.
-  by rewrite typ_open_bvar.
 Qed.
 
 Lemma env_subst_ext s s' G
@@ -44,15 +30,6 @@ Proof.
   apply /Hext /env_fv_intro; eauto.
 Qed.
 
-Lemma env_open_ext s s' G
-  (Hext : { in env_bv G, s =1 s' }) :
-  env_open s G = env_open s' G.
-Proof.
-  apply /eq_in_map => ? ?.
-  apply /typ_open_ext => ? ?.
-  apply /Hext /env_bv_intro; eauto.
-Qed.
-
 Corollary env_subst_fvar_eq s G :
   { in env_fv G, s =1 typ_fvar } ->
   env_subst s G = G.
@@ -61,26 +38,11 @@ Proof.
   exact /env_subst_fvar.
 Qed.
 
-Corollary env_open_bvar_eq s G :
-  { in env_bv G, s =1 typ_bvar } ->
-  env_open s G = G.
-Proof.
-  move => /env_open_ext ->.
-  exact /env_open_bvar.
-Qed.
-
 Lemma env_subst_comp s s' G :
   env_subst s (env_subst s' G) = env_subst (typ_subst s \o s') G.
 Proof.
   rewrite /env_subst -map_comp.
   exact /eq_map /typ_subst_comp.
-Qed.
-
-Lemma env_open_comp s s' G :
-  env_open s (env_open s' G) = env_open (typ_open s \o s') G.
-Proof.
-  rewrite /env_open -map_comp.
-  exact /eq_map /typ_open_comp.
 Qed.
 
 Lemma env_fv_subst_elim s x : forall G,
@@ -98,14 +60,6 @@ Lemma env_fv_subst_intro s x y : forall G,
 Proof.
   move => ? /flatten_mapP [ T ? Hy ] ?.
   apply: (env_fv_intro (typ_subst s T)); [ exact: (typ_fv_subst_intro _ _ _ _ Hy) | exact: map_f ].
-Qed.
-
-Lemma env_bv_open s x : forall G,
-  x \in env_bv (env_open s G) ->
-  exists2 y, x \in typ_bv (s y) & y \in env_bv G.
-Proof.
-  move => ? /flatten_mapP [ ? /mapP [ T ? -> ] /typ_bv_open_elim [ y ? ? ] ].
-  exists y => //. exact: (env_bv_intro T).
 Qed.
 
 
@@ -149,7 +103,7 @@ Inductive typed M : env -> trm -> typ -> Prop :=
       typed M G t1 T1 ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2.
-Hint Constructors typed.
+Hint Constructors typed : core.
 
 Lemma typed_closed M G t T :
   typed M G t T ->
@@ -278,7 +232,7 @@ Proof.
       by rewrite HM HG HT1.
     + by rewrite andbF.
 Qed.
-Hint Resolve typed_subst_typ.
+Hint Resolve typed_subst_typ : core.
 
 Definition maximum := foldr maxn 0.
 
@@ -356,9 +310,16 @@ Fixpoint typing n G t :=
   end.
 
 (* let f = fun x -> x in f f *)
-Eval compute in (typing 0 [::] (trm_let (trm_abs (trm_var 0)) (trm_app (trm_var 0) (trm_var 0)))).
+Example typing_let_poly_id :
+  omap (fun '(_, _, T) => T)
+    (typing 0 [::] (trm_let (trm_abs (trm_var 0)) (trm_app (trm_var 0) (trm_var 0))))
+  = Some (typ_arrow (typ_fvar 3) (typ_fvar 3)).
+Proof. by []. Qed.
+
 (* (fun f -> f f) (fun x -> x) *)
-Eval compute in (typing 0 [::] (trm_app (trm_abs (trm_app (trm_var 0) (trm_var 0))) (trm_abs (trm_var 0)))).
+Example typing_self_app :
+  typing 0 [::] (trm_app (trm_abs (trm_app (trm_var 0) (trm_var 0))) (trm_abs (trm_var 0))) = None.
+Proof. by []. Qed.
 
 (* typing_sound needs unifiers that introduce no bound variables. Renaming a
    bound variable y in s gives another unifier, which factors through s, but
