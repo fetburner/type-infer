@@ -113,7 +113,7 @@ Next Obligation.
   - rewrite IH1; congr trm_let; exact: rename_subst_comp_up.
 Qed.
 
-Program Instance TrmSubstLemmas' : SubstLemmas' trm.
+Program Instance TrmSubstCompLemmas : SubstCompLemmas trm.
 Next Obligation.
   elim: t s s' => //= [ ? ? | ? IH1 ? IH2 | ? IH | ? IH | ? IH1 ? IH2 | ? IH1 ? ? ] ? ?.
   - congr trm_abs; exact: subst_subst_comp_up.
