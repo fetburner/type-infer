@@ -59,7 +59,7 @@ Lemma env_fv_subst_intro s x y : forall G,
   x \in env_fv (env_subst s G).
 Proof.
   move => ? /flatten_mapP [ T ? Hy ] ?.
-  apply: (env_fv_intro (typ_subst s T)); [ exact: (typ_fv_subst_intro _ _ _ _ Hy) | exact: map_f ].
+  apply: (env_fv_intro (typ_subst s T)); [ exact: (typ_fv_subst_intro Hy) | exact: map_f ].
 Qed.
 
 
@@ -105,7 +105,7 @@ Inductive typed M : env -> trm -> typ -> Prop :=
       typed M G (trm_let t1 t2) T2.
 Hint Constructors typed : core.
 
-Lemma typed_closed M G t T :
+Lemma typed_closed {M G t T} :
   typed M G t T ->
   typ_bv T =i pred0.
 Proof.
@@ -158,7 +158,7 @@ Proof.
   - case: (value t1); last by exists T1.
     exists [::], T1. split => // ? _.
     rewrite typ_open_bvar_eq => // ?.
-    by rewrite (typed_closed _ _ _ _ Ht1).
+    by rewrite (typed_closed Ht1).
 Qed.
 
 Lemma typed_weaken_up G G' T0 :
@@ -170,7 +170,7 @@ Proof.
   by rewrite typ_open_bvar.
 Qed.
 
-Lemma typed_weaken M G t T :
+Lemma typed_weaken {M G t T} :
   typed M G t T ->
   forall M' G',
   (forall x T, (forall d, nth d M x = T) -> (forall d, nth d M' x = T)) ->
@@ -196,24 +196,24 @@ Proof.
     exact /IHt2 /typed_weaken_up.
 Qed.
 
-Corollary typed_weaken_env M G t T :
+Corollary typed_weaken_env {M G t T} :
   typed M G t T ->
   forall G',
   (forall x T, (forall d, nth d G x = T) -> exists2 '(s, T'), (forall d, nth d G' x = T') & T = typ_open s T') ->
   typed M G' t T.
 Proof.
   move => Htyped ?.
-  exact /(typed_weaken _ _ _ _ Htyped).
+  exact /(typed_weaken Htyped).
 Qed.
 
-Corollary typed_weaken_store M G t T :
+Corollary typed_weaken_store {M G t T} :
   typed M G t T ->
   forall M',
   (forall x T, (forall d, nth d M x = T) -> (forall d, nth d M' x = T)) ->
   typed M' G t T.
 Proof.
   move => Htyped ? Hstore.
-  apply /(typed_weaken _ _ _ _ Htyped _ _ Hstore) => ? T' ?.
+  apply /(typed_weaken Htyped _ _ Hstore) => ? T' ?.
   exists (typ_bvar, T') => //.
   by rewrite typ_open_bvar.
 Qed.
