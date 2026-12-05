@@ -252,6 +252,14 @@ Lemma mem_catP (T : eqType) (x : T) s1 s2 :
   reflect (x \in s1 \/ x \in s2) (x \in s1 ++ s2).
 Proof. rewrite mem_cat. exact: orP. Qed.
 
+(* Out of range, nth returns its default; a distinct pair of defaults rules that out. *)
+Lemma nth_all_lt {T} (a b : T) {s : seq T} {i y} :
+  a <> b -> (forall d, nth d s i = y) -> i < size s.
+Proof.
+  move => Hab Hnth. case: (leqP (size s) i) => // Hi.
+  case: Hab. by rewrite -(nth_default a Hi) -(nth_default b Hi) !Hnth.
+Qed.
+
 Definition maximum := foldr maxn 0.
 
 Lemma maximum_sup : forall xs x, x \in xs -> x <= maximum xs.
