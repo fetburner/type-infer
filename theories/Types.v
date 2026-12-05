@@ -37,10 +37,6 @@ Fixpoint typ_bv T : seq nat :=
   | typ_arrow T1 T2 => typ_bv T1 ++ typ_bv T2
   end.
 
-Lemma mem_catP (T : eqType) (x : T) s1 s2 :
-  reflect (x \in s1 \/ x \in s2) (x \in s1 ++ s2).
-Proof. rewrite mem_cat. exact: orP. Qed.
-
 Fixpoint typ_subst s T :=
   match T with
   | typ_unit => typ_unit

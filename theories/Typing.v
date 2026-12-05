@@ -1,5 +1,5 @@
 From mathcomp Require Import boot.
-Require Import Types Term.
+Require Import Util Types Term.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.

@@ -247,3 +247,7 @@ Arguments SubstLemmas' term {RenameTerm SubstTerm}.
 
 Definition scons {A} (a : A) s x :=
   if x is x.+1 then s x else a.
+
+Lemma mem_catP (T : eqType) (x : T) s1 s2 :
+  reflect (x \in s1 \/ x \in s2) (x \in s1 ++ s2).
+Proof. rewrite mem_cat. exact: orP. Qed.
