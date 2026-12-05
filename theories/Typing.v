@@ -477,6 +477,91 @@ Proof.
       by rewrite Hclosed2.
 Qed.
 
+Lemma typ_fv_subst_lt n m s T :
+  (forall y, y < n -> forall x, x \in typ_fv (s y) -> x < m) ->
+  (forall x, x \in typ_fv T -> x < n) ->
+  forall x, x \in typ_fv (typ_subst s T) -> x < m.
+Proof. move => Hs HT ? /typ_fv_subst_elim [ ? ? /HT ]. eauto. Qed.
+
+Lemma env_fv_subst_lt n m s G :
+  (forall y, y < n -> forall x, x \in typ_fv (s y) -> x < m) ->
+  (forall x, x \in env_fv G -> x < n) ->
+  forall x, x \in env_fv (env_subst s G) -> x < m.
+Proof. move => Hs HG ? /env_fv_subst_elim [ ? ? /HG ]. eauto. Qed.
+
+Lemma typ_unify_lt m T1 T2 s :
+  typ_unify T1 T2 = Some s ->
+  (forall x, x \in typ_fv T1 -> x < m) ->
+  (forall x, x \in typ_fv T2 -> x < m) ->
+  forall y, y < m -> forall x, x \in typ_fv (s y) -> x < m.
+Proof. move => /typ_fv_unify Hs HT1 HT2 ? ? ? /Hs [ -> | [ /HT1 | /HT2 ] ] //. Qed.
+
+Lemma typing_fv : forall t n m G s T,
+  typing n G t = Some (m, s, T) ->
+  (forall x, x \in env_fv G -> x < n) ->
+  (forall y, y < n -> forall x, x \in typ_fv (s y) -> x < m) /\
+  (forall x, x \in typ_fv T -> x < m).
+Proof.
+  elim => /=
+    [ ? ? ? ? ? [ <- <- <- ]
+    | x n ? G ? ?
+    | //
+    | t IHt n ? G ? ?
+    | t1 IHt1 t2 IHt2 n ? G ? ?
+    | t IHt n ? G ? ?
+    | t IHt n ? G ? ?
+    | t1 IHt1 t2 IHt2 n ? G ? ?
+    | t1 IHt1 t2 IHt2 n ? G ? ? ].
+  - split => // ? ? ?. by rewrite inE => /eqP ->.
+  - case: (leqP (size G) x) => ?.
+    + by rewrite nth_default // size_map.
+    + rewrite (nth_map (typ_fvar 0)) // => /= -[ <- <- <- ] HG.
+      split => [ ? ? ? | ? /typ_fv_open_elim [ ? | [ ? /= ] ] ].
+      * rewrite inE => /eqP ->. exact /leqW /ltn_addr.
+      * apply /leqW /ltn_addr /HG /(env_fv_intro (nth (typ_fvar 0) G x)) => //.
+        exact /mem_nth.
+      * rewrite inE => /eqP -> ?.
+        by rewrite ltnS leq_add2l maximum_sup.
+  - case Htyping: (typing n.+1 (typ_fvar n :: G) t) => [ [ [ ? ? ] ? ] | ] //= -[ <- <- <- ] HG.
+    case: (IHt _ _ _ _ _ Htyping) => [ ? /orP [ /eqP -> | /HG /leqW ] // | Hs HT2 ].
+    split => [ ? /leqW /Hs // | ? /mem_catP [ /(Hs _ (ltnSn _)) | /HT2 ] // ].
+  - case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
+    case Htyping2: (typing n1 (env_subst s1 G) t2) => [ [ [ n2 s2 ] T2 ] | ] //=.
+    case Hunify: (typ_unify (typ_subst s2 T1) (typ_arrow T2 (typ_fvar n2))) => [ s3 | ] //= -[ <- <- <- ] HG.
+    case: (IHt1 _ _ _ _ _ Htyping1 HG) => Hs1 HT1.
+    case: (IHt2 _ _ _ _ _ Htyping2 (env_fv_subst_lt _ _ _ _ Hs1 HG)) => Hs2 HT2.
+    have Hs3 : forall y, y < n2.+1 -> forall x, x \in typ_fv (s3 y) -> x < n2.+1.
+    { apply: (typ_unify_lt _ _ _ _ Hunify) => [ ? /(typ_fv_subst_lt _ _ _ _ Hs2 HT1) /leqW // | ? ].
+      by rewrite mem_cat inE => /orP [ /HT2 /leqW | /eqP -> ]. }
+    split => [ ? /Hs1 | ]; last exact: Hs3.
+    apply: typ_fv_subst_lt => ? /Hs2. apply: typ_fv_subst_lt => ? /leqW. exact: Hs3.
+  - case Htyping: (typing n G t) => [ [ [ ? ? ] ? ] | ] //= -[ <- <- <- ] HG.
+    exact: IHt Htyping HG.
+  - case Htyping: (typing n G t) => [ [ [ n1 s1 ] T1 ] | ] //=.
+    case Hunify: (typ_unify T1 (typ_ref (typ_fvar n1))) => [ s2 | ] //= -[ <- <- <- ] HG.
+    case: (IHt _ _ _ _ _ Htyping HG) => Hs1 HT1.
+    have Hs2 : forall y, y < n1.+1 -> forall x, x \in typ_fv (s2 y) -> x < n1.+1.
+    { apply: (typ_unify_lt _ _ _ _ Hunify) => [ ? /HT1 /leqW | ? /orP [ /eqP -> | ] ] //. }
+    split => [ ? /Hs1 | ]; last exact: Hs2.
+    apply: typ_fv_subst_lt => ? /leqW. exact: Hs2.
+  - case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
+    case Htyping2: (typing n1 (env_subst s1 G) t2) => [ [ [ n2 s2 ] T2 ] | ] //=.
+    case Hunify: (typ_unify (typ_subst s2 T1) (typ_ref T2)) => [ s3 | ] //= -[ <- <- <- ] HG.
+    case: (IHt1 _ _ _ _ _ Htyping1 HG) => Hs1 HT1.
+    case: (IHt2 _ _ _ _ _ Htyping2 (env_fv_subst_lt _ _ _ _ Hs1 HG)) => Hs2 HT2.
+    split => // ? /Hs1.
+    apply: typ_fv_subst_lt => ? /Hs2. apply: typ_fv_subst_lt.
+    exact: (typ_unify_lt _ _ _ _ Hunify (typ_fv_subst_lt _ _ _ _ Hs2 HT1) HT2).
+  - case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
+    case Htyping2: (typing n1 _ t2) => [ [ [ n2 s2 ] T2 ] | ] // -[ <- <- <- ] HG.
+    case: (IHt1 _ _ _ _ _ Htyping1 HG) => Hs1 HT1.
+    case: (IHt2 _ _ _ _ _ Htyping2) => [ ? /mem_catP [ | /(env_fv_subst_lt _ _ _ _ Hs1 HG) // ] | Hs2 ? ].
+    { case: (value t1) => /= [ /typ_fv_subst_elim [ y ] | /HT1 // ].
+      move: (y \in env_fv (env_subst s1 G)) => [ /= | // ].
+      by rewrite inE => /eqP -> /HT1. }
+    split => // ? /Hs1. exact: typ_fv_subst_lt.
+Qed.
+
 Lemma typed_inv M G t T :
   typed M G t T ->
   match t with
@@ -521,14 +606,9 @@ Theorem typing_complete : forall t n G s T,
   {in env_fv G, forall x, typ_bv (s x) =i pred0} ->
   (forall x, x \in env_fv G -> x < n) ->
   typed [::] (env_subst s G) t T ->
-  exists m s' s'' T', typing n G t = Some (m, s', T')
-    /\ n <= m
-    /\ T = typ_subst s'' T'
-    /\ typ_bv T' =i pred0
-    /\ (forall x, typ_bv (s' x) =i pred0)
-    /\ (forall x y, x \in typ_fv (s' y) -> x = y \/ x < m)
-    /\ (forall x, x \in typ_fv T' -> x < m)
-    /\ (forall x, x < n -> s x = typ_subst s'' (s' x)).
+  exists m s' s'' T', [/\ typing n G t = Some (m, s', T'),
+    T = typ_subst s'' T'
+    & forall x, x < n -> s x = typ_subst s'' (s' x)].
 Proof.
   elim => /=
     [
@@ -541,104 +621,78 @@ Proof.
     | ? IHt1 ? IHt2
     | t1 IHt1 ? IHt2 ] n G s T Hclos HG /typed_inv /=.
   - move => ->.
-    exists n, typ_fvar, s, typ_unit; (do !split) => // ? ?.
-    rewrite inE => /eqP. eauto.
+    by exists n, typ_fvar, s, typ_unit.
   - case => s0 [ ? [ Hnth _ -> ] ].
     case: (leqP (size G) x) => ?.
     { move: (Hnth (typ_fvar 0)).
       by rewrite -(Hnth (typ_bvar 0)) !nth_default // size_map. }
     exists ((n + maximum (typ_bv (nth (typ_fvar 0) G x))).+1), typ_fvar, (fun x => if x < n then s x else s0 (x - n)), (typ_open (typ_fvar \o addn n) (nth (typ_fvar 0) G x)).
-    (do !split) => [ | | | ? | ? ? /= | ? /typ_fv_open_elim [ ? | [ ? /= ] ] | ? /= -> // ].
+    (do !split) => [ | | ? /= -> // ].
     + by rewrite (nth_map (typ_fvar 0)).
-    + apply /leqW /leq_addr.
     + rewrite -(Hnth (typ_fvar 0)) /env_subst (nth_map (typ_fvar 0)) // typ_subst_open_distr => [ | /= ? ? ? ].
       { rewrite (typ_subst_ext (fun x => if x < n then s x else s0 (x - n)) s) => [ | ? ? ].
         - apply /typ_open_ext => ? ? /=.
           by rewrite ltnNge leq_addr /= addKn.
         - by rewrite HG // (env_fv_intro (nth (typ_fvar 0) G x)) // mem_nth. }
       by rewrite HG ?Hclos // (env_fv_intro (nth (typ_fvar 0) G x)) // mem_nth.
-    + rewrite typ_bv_open.
-      by apply /negbTE /negP => /hasP [ ? ].
-    + rewrite inE => /eqP. eauto.
-    + apply /leqW /ltn_addr /HG /(env_fv_intro (nth (typ_fvar 0) G x)) => //.
-      exact /mem_nth.
-    + rewrite inE => /eqP -> ?.
-        by rewrite ltnS leq_add2l maximum_sup.
   - case => ? [ _ _ Hnth ].
     move: (Hnth typ_unit).
     by rewrite -(Hnth (typ_fvar 0)) !nth_default.
   - case => T1 [ T2 [ -> ? ? ] ].
-    move: (IHt n.+1 (typ_fvar n :: G) (fun x => if x < n then s x else T1) T2) => /= [ ? /orP [ /eqP -> | Hin ] | ? /orP [ /eqP -> | /HG /leqW // ] | | n1 [ s1 [ s' [ T' [ -> [ ? [ -> [ HT'bv [ Hs1bv [ Hs1fv [ HT'fv Hs1 ] ] ] ] ] ] ] ] ] ] ].
+    move: (IHt n.+1 (typ_fvar n :: G) (fun x => if x < n then s x else T1) T2) => /= [ ? /orP [ /eqP -> | Hin ] | ? /orP [ /eqP -> | /HG /leqW // ] | | n1 [ s1 [ s' [ T' [ -> -> Hs1 ] ] ] ] ].
     { by rewrite ltnn. }
     { rewrite HG //. exact /Hclos /Hin. }
     { exact /leqnn. }
     { by rewrite ltnn -(env_subst_ext s) => // ? /HG ->. }
     exists n1, s1, s', (typ_arrow (s1 n) T').
-    (do !split) => //= [ | | x | ? | ? Hlt ].
-    + exact /ltnW.
+    (do !split) => //= [ | ? Hlt ].
     + by rewrite -Hs1 // ltnn.
-    + move: (HT'bv x) (Hs1bv n x).
-      by rewrite /= mem_cat => -> ->.
-    + by rewrite mem_cat => /orP [ /Hs1fv [ -> | ] | /HT'fv ].
     + rewrite -Hs1 ?Hlt => //. exact /leqW.
   - case => T1 ? ?.
-    move: (IHt1 n G s (typ_arrow T1 T)) => [ ] // n1 [ s1 [ s' [ T2' [ -> [ Hn1 [ HT [ HT2'bv [ Hs1bv [ Hs1fv [ HTfv Hs ] ] ] ] ] ] ] ] ] ].
-    move: (IHt2 n1 (env_subst s1 G) s' T1) => [ ? /env_fv_subst_elim [ x ? ? ] z | ? /env_fv_subst_elim [ ? /Hs1fv [ -> /HG /((@leq_trans _ _ _)^~Hn1) | ] // ] | | n2 [ s2 [ s'' [ T1' [ -> [ Hn2 [ HT1 [ HT1'bv [ Hs2bv [ Hs2fv [ HT1fv Hs' ] ] ] ] ] ] ] ] ] ] ].
+    move: (IHt1 n G s (typ_arrow T1 T)) => [ ] // n1 [ s1 [ s' [ T2' [ Htyping1 HT Hs ] ] ] ].
+    case: (typing_fv _ _ _ _ _ _ Htyping1 HG) => Hs1fv HTfv.
+    have HG1 := env_fv_subst_lt _ _ _ _ Hs1fv HG.
+    rewrite Htyping1.
+    move: (IHt2 n1 (env_subst s1 G) s' T1) => [ ? /env_fv_subst_elim [ x ? ? ] z | | | n2 [ s2 [ s'' [ T1' [ Htyping2 HT1 Hs' ] ] ] ] ] //.
     { apply /negbTE /negP => ?.
       have : z \in typ_bv (typ_subst s' (s1 x)).
       { apply /typ_bv_subst_intro_sub; eauto. }
       by rewrite -Hs ?Hclos ?HG. }
     { by rewrite env_subst_comp -(env_subst_ext s) => // ? /= /HG /Hs. }
+    case: (typing_fv _ _ _ _ _ _ Htyping2 HG1) => Hs2fv HT1fv.
+    rewrite Htyping2.
     move: (typ_unify_complete (typ_subst s2 T2') (typ_arrow T1' (typ_fvar n2)) (fun x => if x < n2 then s'' x else T)) => [ | s3 [ Hunify [ s''' Hgen ] ] ] /=.
-    { rewrite ltnn !(typ_subst_ext (fun x => if x < n2 then s'' x else T) s'') => [ | ? /HT1fv -> | ? /typ_fv_subst_elim [ ? /Hs2fv [ ] -> // /HTfv /((@leq_trans _ _ _)^~Hn2) -> ] ] //.
+    { rewrite ltnn !(typ_subst_ext (fun x => if x < n2 then s'' x else T) s'') => [ | ? /HT1fv -> | ? /(typ_fv_subst_lt _ _ _ _ Hs2fv HTfv) -> ] //.
       rewrite typ_subst_comp (typ_subst_ext (typ_subst s'' \o s2) s') => [ | ? /HTfv /Hs' -> // ].
       by rewrite -HT HT1. }
     rewrite Hunify.
-    have : forall x, typ_bv (s3 x) =i pred0 => [ ? ? | Hs3bv ].
-    { apply /negbTE /negP => /(typ_bv_unify _ _ _ Hunify) [ /typ_bv_subst_elim [ | [ ? ] ] | /= ].
-      - by rewrite HT2'bv.
-      - by rewrite Hs2bv.
-      - rewrite cats0.
-        exact /negP /negbT /HT1'bv. }
     exists n2.+1, (typ_subst (typ_subst s3 \o s2) \o s1), s''', (s3 n2).
-    (do !split) => [ | | // | ? ? | ? ? /typ_fv_subst_elim [ ? /typ_fv_subst_elim [ ? /(typ_fv_unify _ _ _ Hunify) [ -> /Hs2fv [ -> /Hs1fv [ | /((@leq_trans _ _ _)^~Hn2) ] | ] | [ /typ_fv_subst_elim [ ? /Hs2fv [ -> /HTfv /((@leq_trans _ _ _)^~Hn2) | ] ] | /= ] ] ] ] | ? /(typ_fv_unify _ _ _ Hunify) [ -> | [ /typ_fv_subst_elim [ ? /Hs2fv [ -> /HTfv /((@leq_trans _ _ _)^~Hn2) | ] ] | /= ] ] | ? ? /= ]; eauto.
-    + apply /leqW /leq_trans; eauto.
+    (do !split) => [ | ? Hx /= ].
     + by rewrite -(Hgen (typ_fvar n2)) /= ltnn.
-    + rewrite typ_bv_subst Hs1bv.
-      apply /negbTE /negP => /hasP [ ? ? ].
-      rewrite /= typ_bv_subst Hs2bv => /hasP [ ? ? ].
-      by rewrite Hs3bv.
-    + rewrite mem_cat inE => /orP [ /HT1fv | /eqP -> ]; eauto.
-    + rewrite mem_cat inE => /orP [ /HT1fv | /eqP -> ]; eauto.
-    + rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) => [ | ? /Hs1fv /= [ -> | /Hs' -> // ] ].
-      * rewrite -!typ_subst_comp -Hgen.
-        apply /typ_subst_ext => ? /typ_fv_subst_elim [ ? /Hs2fv [ <- /Hs1fv [ -> | /((@leq_trans _ _ _)^~Hn2) -> ] | -> ] // ].
-        by rewrite ((@leq_trans _ _ _)^~Hn2) // ((@leq_trans _ _ _)^~Hn1).
-      * exact /Hs' /((@leq_trans _ _ _)^~Hn1).
+    + rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) => [ | ? /(Hs1fv _ Hx) /Hs' -> // ].
+      rewrite -!typ_subst_comp -Hgen.
+      by apply /typ_subst_ext => ? /(typ_fv_subst_lt _ _ _ _ Hs2fv (Hs1fv _ Hx)) ->.
   - case => T0 -> ?.
-    move: (IHt n G s T0) => [ ] // n1 [ s1 [ s' [ T' [ -> [ ? [ HT0 [ ? [ ? [ ? [ ? ? ] ] ] ] ] ] ] ] ] ].
+    move: (IHt n G s T0) => [ ] // n1 [ s1 [ s' [ T' [ -> HT0 ? ] ] ] ].
     exists n1, s1, s', (typ_ref T'); (do !split) => //=.
     by rewrite HT0.
   - move => ?.
-    move: (IHt n G s (typ_ref T)) => [ ] // n1' [ s1 [ s' [ T' [ -> [ ? [ ? [ HT'bv [ Hs1bv [ Hs1fv [ HTfv Hs ] ] ] ] ] ] ] ] ] ].
+    move: (IHt n G s (typ_ref T)) => [ ] // n1' [ s1 [ s' [ T' [ Htyping ? Hs ] ] ] ].
+    case: (typing_fv _ _ _ _ _ _ Htyping HG) => Hs1fv HTfv.
+    rewrite Htyping.
     move: (typ_unify_complete T' (typ_ref (typ_fvar n1')) (fun x => if x < n1' then s' x else T)) => [ /= | s2 [ Hunify [ s'' Hgen ] ] ].
     { by rewrite ltnn -(typ_subst_ext s') => // ? /HTfv ->. }
     rewrite Hunify.
-    have : forall x, typ_bv (s2 x) =i pred0 => [ ? ? | Hs2bv ].
-    { apply /negbTE /negP => /(typ_bv_unify _ _ _ Hunify) => /= /orP.
-      by rewrite HT'bv. }
     exists (n1'.+1), (typ_subst s2 \o s1), s'', (s2 n1').
-    (do !split) => [ | | | ? ? | ? ? /typ_fv_subst_elim [ ? /(typ_fv_unify _ _ _ Hunify) /= [ -> /Hs1fv [ -> | ] | [ /HTfv | /orP [ /eqP -> | // ] ] ] ] | ? /(typ_fv_unify _ _ _ Hunify) [ -> | [ /HTfv | /orP [ /eqP -> | // ] ] ] | ? Hlt ]; eauto.
+    (do !split) => [ | ? Hlt ].
     + by rewrite -(Hgen (typ_fvar n1')) /= ltnn.
-    + rewrite typ_bv_subst Hs1bv.
-      apply /negbTE /negP => /hasP [ ? ? ].
-      by rewrite Hs2bv.
     + rewrite Hs // -Hgen.
-      apply /typ_subst_ext => ? /Hs1fv [ ] -> //.
-      by rewrite (leq_trans Hlt).
+      by apply /typ_subst_ext => ? /(Hs1fv _ Hlt) ->.
   - case => T0 [ -> ? ? ].
-    move: (IHt1 n G s (typ_ref T0)) => [ ] // n1 [ s1 [ s' [ T0' [ -> [ Hn1 [ HT0 [ HT0'bv [ Hs1bv [ Hs1fv [ HT0'fv Hs ] ] ] ] ] ] ] ] ] ].
-    move: (IHt2 n1 (env_subst s1 G) s' T0) => [ | | | ] => [ ? /env_fv_subst_elim [ x ? ? ] z | ? /env_fv_subst_elim [ ? /Hs1fv [ -> /HG /((@leq_trans _ _ _)^~Hn1) | ] // ] | | n2 [ s2 [ s'' [ T1' [ -> [ Hn2 [ HT1 [ HT1'bv [ Hs2bv [ Hs2fv [ HT1fv Hs' ] ] ] ] ] ] ] ] ] ] ].
+    move: (IHt1 n G s (typ_ref T0)) => [ ] // n1 [ s1 [ s' [ T0' [ Htyping1 HT0 Hs ] ] ] ].
+    case: (typing_fv _ _ _ _ _ _ Htyping1 HG) => Hs1fv HT0'fv.
+    rewrite Htyping1.
+    move: (IHt2 n1 (env_subst s1 G) s' T0) => [ ? /env_fv_subst_elim [ x ? ? ] z | ? /(env_fv_subst_lt _ _ _ _ Hs1fv HG) // | | n2 [ s2 [ s'' [ T1' [ -> HT1 Hs' ] ] ] ] ].
     { apply /negbTE /negP => ?.
       have : z \in typ_bv (typ_subst s' (s1 x)).
       { apply /typ_bv_subst_intro_sub; eauto. }
@@ -648,20 +702,15 @@ Proof.
     { by rewrite -HT1 typ_subst_comp -(typ_subst_ext s') -?HT0 => // ? /HT0'fv /Hs'. }
     rewrite Hunify.
     exists n2, (typ_subst (typ_subst s3 \o s2) \o s1), s''', typ_unit.
-    (do !split) => [ | ? ? | ? ? /typ_fv_subst_elim [ ? /typ_fv_subst_elim [ ? /(typ_fv_unify _ _ _ Hunify) [ -> /Hs2fv [ -> /Hs1fv [ -> | /((@leq_trans _ _ _)^~Hn2) ] | ] | /= [ /typ_fv_subst_elim [ ? /Hs2fv [ -> /HT0'fv /((@leq_trans _ _ _)^~Hn2) | ] ] | /HT1fv ] ] ] ] | | ? ? ]; eauto.
-    + apply /leq_trans; eauto.
-    + rewrite typ_bv_subst Hs1bv.
-      apply /negbTE /negP => /hasP [ ? ? ].
-      rewrite typ_bv_subst Hs2bv => /hasP [ ? ? /(typ_bv_unify _ _ _ Hunify) /= /orP ].
-      rewrite HT1'bv orbF typ_bv_subst HT0'bv => /hasP [ ? ? ].
-      by rewrite Hs2bv.
-    + rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) => [ /= | ? /Hs1fv /= [ -> | /Hs' -> // ] ].
-      * by rewrite -!typ_subst_comp Hgen.
-      * apply /Hs' /leq_trans; eauto.
+    (do !split) => ? Hx.
+    rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) => [ /= | ? /(Hs1fv _ Hx) /Hs' -> // ].
+    by rewrite -!typ_subst_comp Hgen.
   - case: (value t1) => [ [ L [ T1 [ Ht1 Ht2 ] ] ] | [ T1 [ Ht1 ? ] ] ]; last first.
-    { move: (IHt1 n G s T1) => [ ] // n1' [ s1 [ s' [ T1' [ -> [ Hn1 [ HT [ ? [ Hs1bv [ Hs1fv [ HT1'fv Hs ] ] ] ] ] ] ] ] ] ].
+    { move: (IHt1 n G s T1) => [ ] // n1' [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ].
+      case: (typing_fv _ _ _ _ _ _ Htyping1 HG) => Hs1fv HT1'fv.
+      rewrite Htyping1.
       move: (IHt2 n1' (T1' :: env_subst s1 G) s' T) =>
-        /= [ ? /mem_catP [ ? | /env_fv_subst_elim [ x ? ? ] ] z | ? /mem_catP [ /HT1'fv | /env_fv_subst_elim [ ? /Hs1fv [ -> /HG /((@leq_trans _ _ _)^~Hn1) | ] ] ] // | | n2' [ s2 [ s'' [ T2' [ -> [ Hn2 [ ? [ ? [ Hs2bv [ Hs2fv [ ? Hs' ] ] ] ] ] ] ] ] ] ] ].
+        /= [ ? /mem_catP [ ? | /env_fv_subst_elim [ x ? ? ] ] z | ? /mem_catP [ /HT1'fv | /(env_fv_subst_lt _ _ _ _ Hs1fv HG) ] // | | n2' [ s2 [ s'' [ T2' [ -> ? Hs' ] ] ] ] ].
       { apply /negbTE /negP => ?.
         have : z \in typ_bv (typ_subst s' T1').
         { apply /typ_bv_subst_intro_sub; eauto. }
@@ -672,19 +721,17 @@ Proof.
         by rewrite -Hs ?Hclos ?HG. }
       { by rewrite -HT env_subst_comp -(env_subst_ext s) => // ? /= /HG /Hs. }
       exists n2', (typ_subst s2 \o s1), s'', T2'.
-      (do !split) => //= [ | ? ? | ? ? /typ_fv_subst_elim [ ? /Hs2fv [ -> /Hs1fv [ | /((@leq_trans _ _ _)^~Hn2) ] | ] ] | ? ? ]; eauto.
-      + exact /(leq_trans Hn1).
-      + rewrite typ_bv_subst Hs1bv.
-        apply /negbTE /negP => /hasP [ ? ].
-        by rewrite Hs2bv.
-      + rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) ?typ_subst_comp => /= [ // | ? /Hs1fv [ -> | ] ];
-        apply /Hs'; exact /((@leq_trans _ _ _)^~Hn1). }
+      (do !split) => //= ? Hx.
+      by rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) ?typ_subst_comp => /= [ | ? /(Hs1fv _ Hx) /Hs' ]. }
     move: (maximum (env_fv (env_subst s G) ++ typ_fv T1 ++ L)) (maximum_sup (env_fv (env_subst s G) ++ typ_fv T1 ++ L)) => k Hk.
-    move: (IHt1 n G s (typ_open (typ_fvar \o addn k.+1) T1)) => [ | | | n1' [ s1 [ s' [ T1' [ -> [ Hn1 [ HT [ HT1'bv [ Hs1bv [ Hs1fv [ HTfv Hs ] ] ] ] ] ] ] ] ] ] ] //.
+    move: (IHt1 n G s (typ_open (typ_fvar \o addn k.+1) T1)) => [ | | | n1' [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ] //.
     { apply /Ht1 => x. apply: ex_intro2 => //. apply: fresh_notin => ? HinL.
       apply: Hk. by rewrite !mem_cat HinL !orbT. }
+    case: (typing_fv _ _ _ _ _ _ Htyping1 HG) => Hs1fv HTfv.
+    case: (typing_sound _ _ _ _ _ _ Htyping1) => /typed_closed HT1'bv _.
+    rewrite Htyping1.
     move: (IHt2 n1' (typ_subst (fun x => if x \in env_fv (env_subst s1 G) then typ_fvar x else typ_bvar x) T1' :: env_subst s1 G) s' T) =>
-      /= [ ? /mem_catP [ /typ_fv_subst_elim [ x ] | /env_fv_subst_elim [ x ? ? ] z ] | ? /mem_catP [ /typ_fv_subst_elim [ y ] | /env_fv_subst_elim [ ? /Hs1fv [ -> /HG /((@leq_trans _ _ _)^~Hn1) | ] ] ] // | | n2' [ s2 [ s'' [ T2' [ -> [ Hn2 [ ? [ ? [ Hs2bv [ Hs2fv [ ? Hs' ] ] ] ] ] ] ] ] ] ] ] //.
+      /= [ ? /mem_catP [ /typ_fv_subst_elim [ x ] | /env_fv_subst_elim [ x ? ? ] z ] | ? /mem_catP [ /typ_fv_subst_elim [ y ] | /(env_fv_subst_lt _ _ _ _ Hs1fv HG) ] // | | n2' [ s2 [ s'' [ T2' [ -> ? Hs' ] ] ] ] ] //.
     { case: (x \in env_fv (env_subst s1 G)) => //=; rewrite inE => /eqP <- ? z.
       apply /negbTE /negP => ?.
       have : z \in typ_bv (typ_subst s' T1').
@@ -723,11 +770,6 @@ Proof.
         exists (typ_bvar, T0) => //.
         by rewrite typ_open_bvar. }
     exists n2', (typ_subst s2 \o s1), s'', T2'.
-    (do !split) => //= [ | ? ? | ? ? /typ_fv_subst_elim [ ? /Hs2fv [ -> /Hs1fv [ | /((@leq_trans _ _ _)^~Hn2) ] | ] ] | ? ? ]; eauto.
-    + exact /(leq_trans Hn1).
-    + rewrite typ_bv_subst Hs1bv.
-      apply /negbTE /negP => /hasP [ ? ].
-      by rewrite Hs2bv.
-    + rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) ?typ_subst_comp => /= [ // | ? /Hs1fv [ -> | ] ];
-      apply /Hs'; exact /((@leq_trans _ _ _)^~Hn1).
+    (do !split) => //= ? Hx.
+    by rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) ?typ_subst_comp => /= [ | ? /(Hs1fv _ Hx) /Hs' ].
 Qed.
