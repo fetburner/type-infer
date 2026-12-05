@@ -1,0 +1,361 @@
+From mathcomp Require Import boot.
+
+(* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
+Set SsrOldRewriteGoalsOrder.
+
+(* First-order terms: variables are leaves, and function symbols, constants
+   included, are node labels. Types embed into them, so unification is proved
+   once for every type language. *)
+Notation tree := (GenTree.tree nat).
+Notation tree_fvar := (@GenTree.Leaf _).
+Notation tree_node := GenTree.Node.
+
+Fixpoint tree_fv (t : tree) : seq nat :=
+  match t with
+  | tree_fvar x => [:: x]
+  | tree_node _ ts => flatten (map tree_fv ts)
+  end.
+
+Fixpoint tree_subst s (t : tree) : tree :=
+  match t with
+  | tree_fvar x => s x
+  | tree_node n ts => tree_node n (map (tree_subst s) ts)
+  end.
+
+Fixpoint tree_size (t : tree) :=
+  if t is tree_node _ ts then (sumn (map tree_size ts)).+1 else 1.
+
+Lemma tree_subst_fvar t : tree_subst tree_fvar t = t.
+Proof.
+  elim/GenTree.tree_ind: t => // ? ts IH /=.
+  congr tree_node. by elim: ts IH => //= ? ? IHts [ -> /IHts -> ].
+Qed.
+
+Lemma tree_subst_ext s s' t :
+  { in tree_fv t, s =1 s' } ->
+  tree_subst s t = tree_subst s' t.
+Proof.
+  elim/GenTree.tree_ind: t => [ ? /= -> // | ? ts IH /= Hext ].
+  - by rewrite inE.
+  - congr tree_node. elim: ts IH Hext => //= ? ? IHts [ IHt /IHts {}IHts ] Hext.
+    by rewrite IHt ?IHts // => ? Hin; apply /Hext; rewrite mem_cat Hin ?orbT.
+Qed.
+
+Lemma tree_subst_comp s s' t :
+  tree_subst s (tree_subst s' t) = tree_subst (tree_subst s \o s') t.
+Proof.
+  elim/GenTree.tree_ind: t => // ? ts IH /=.
+  congr tree_node. by elim: ts IH => //= ? ? IHts [ -> /IHts -> ].
+Qed.
+
+Lemma tree_fv_subst s t x :
+  (x \in tree_fv (tree_subst s t)) = has (fun y => x \in tree_fv (s y)) (tree_fv t).
+Proof.
+  elim/GenTree.tree_ind: t => [ ? /= | ? ts IH /= ].
+  - by rewrite orbF.
+  - by elim: ts IH => //= ? ? IHts [ IHt /IHts ]; rewrite mem_cat has_cat IHt => ->.
+Qed.
+
+Corollary tree_fv_subst_elim s t x :
+  x \in tree_fv (tree_subst s t) ->
+  exists2 y, x \in tree_fv (s y) & y \in tree_fv t.
+Proof.
+  rewrite tree_fv_subst => /hasP [ ? ]. eauto.
+Qed.
+
+Lemma tree_subst_single_notin u t x (Hnotin : x \notin tree_fv t) :
+  tree_subst [eta tree_fvar with x |-> u] t = t.
+Proof.
+  rewrite -[RHS]tree_subst_fvar. apply /tree_subst_ext => y /= Hin.
+  by move: (@eqP _ y x) Hin Hnotin => [ -> -> | ].
+Qed.
+
+Lemma unifies_occur s x t :
+  x \in tree_fv t -> tree_size (tree_subst s t) <= tree_size (s x) -> t = tree_fvar x.
+Proof.
+  elim/GenTree.tree_ind: t => [ ? /= | ? ts ].
+  - by rewrite inE => /eqP <-.
+  - elim: ts => //= ? ? IHts [ IHt /IHts {}IHts ].
+    rewrite mem_cat => /orP [ /IHt {}IHt | /IHts {}IHts ] Hsize.
+    + move: IHt (Hsize) => -> /=.
+      * by rewrite ltnNge leq_addr.
+      * exact: (leq_trans (leq_addr _ _) (ltnW Hsize)).
+    + by move: (IHts (leq_ltn_trans (leq_addl _ _) Hsize)).
+Qed.
+
+Definition tree_subst_seq :=
+  foldl (fun t '(x, u) => tree_subst [eta tree_fvar with x |-> u] t).
+
+Lemma tree_subst_seq_node n : forall s ts,
+  tree_subst_seq (tree_node n ts) s = tree_node n (map (tree_subst_seq^~ s) ts).
+Proof. elim => [ | [ ? ? ] ? IH ] /= ?; [ by rewrite map_id | by rewrite IH -map_comp ]. Qed.
+
+Corollary tree_subst_seq_cat : forall t s s',
+  tree_subst_seq t (s ++ s') = tree_subst_seq (tree_subst_seq t s) s'.
+Proof. exact: foldl_cat. Qed.
+
+Corollary map_tree_subst_seq_cat ts s s' :
+  map (tree_subst_seq^~ (s ++ s')) ts = map (tree_subst_seq^~ s') (map (tree_subst_seq^~ s) ts).
+Proof. rewrite -map_comp. apply: eq_map => ?. exact: tree_subst_seq_cat. Qed.
+
+Lemma tree_subst_seq_tree_subst : forall s t,
+  tree_subst_seq t s = tree_subst (tree_subst_seq^~s \o tree_fvar) t.
+Proof.
+  elim => [ | [ ? ? ] ? IH ] /= ?.
+  - by rewrite tree_subst_fvar.
+  - rewrite IH tree_subst_comp.
+    apply /tree_subst_ext => ? ? /=.
+    by rewrite -IH.
+Qed.
+
+(* Unifies the children of two nodes, the last ones first. *)
+Definition unify_seq (f : tree -> tree -> seq (nat * tree) -> option (seq (nat * tree))) :=
+  fix unify_seq ts us s :=
+    match ts, us with
+    | [::], [::] => Some s
+    | t :: ts, u :: us => oapp (f t u) None (unify_seq ts us s)
+    | _, _ => None
+    end.
+
+Fixpoint valid_subst_seq L s : Prop :=
+  if s is (x, t) :: s
+  then (x \in L) && (x \notin tree_fv t) /\ {subset tree_fv t <= L} /\ valid_subst_seq (rem x L) s
+  else True.
+
+(* f is sound on t1 and t2: it extends s to a unifier of t1 and t2. *)
+Definition unify_sound_at f t1 t2 :=
+  forall s s', f t1 t2 s = Some s' ->
+  exists2 s'', s' = s ++ s'' & tree_subst_seq t1 s' = tree_subst_seq t2 s'.
+
+(* The result r of a unification step from s extends s by some sd that keeps
+   it valid for L, and the unifier s' factors through sd. *)
+Definition mgu_ext L s s' r :=
+  exists sd, valid_subst_seq L (s ++ sd) /\ r = Some (s ++ sd) /\
+  exists s0, forall t, tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+
+(* f is complete on t1 and t2 for the variables L. *)
+Definition unify_complete_at L f t1 t2 :=
+  forall s s', uniq L -> valid_subst_seq L s ->
+  {subset tree_fv t1 <= L} -> {subset tree_fv t2 <= L} ->
+  tree_subst s' (tree_subst_seq t1 s) = tree_subst s' (tree_subst_seq t2 s) ->
+  mgu_ext L s s' (f t1 t2 s).
+
+Section UnifyInner.
+  Variable unify : tree -> tree -> seq (nat * tree) -> option (seq (nat * tree)).
+
+  (* Unifies the variable x with t2. *)
+  Definition unify_fvar x t2 s :=
+    if t2 == tree_fvar x then Some s
+    else
+      match s with
+      | [::] =>
+          if x \in tree_fv t2 then None
+          else Some [:: (x, t2)]
+      | (z, u) :: s =>
+          omap (cons (z, u))
+            (unify
+              (tree_subst [eta tree_fvar with z |-> u] (tree_fvar x))
+              (tree_subst [eta tree_fvar with z |-> u] t2) s)
+      end.
+
+  Fixpoint tree_unify_inner t1 t2 s :=
+    match t1, t2 with
+    | tree_fvar x, _ => unify_fvar x t2 s
+    | _, tree_fvar y => unify_fvar y t1 s
+    | tree_node n ts, tree_node m us =>
+        if n == m then unify_seq tree_unify_inner ts us s else None
+    end.
+
+  Hypothesis tree_unify_sound : forall t1 t2, unify_sound_at unify t1 t2.
+
+  Lemma unify_fvar_sound x t2 s s' :
+    unify_fvar x t2 s = Some s' ->
+    exists2 s'', s' = s ++ s'' &
+    tree_subst_seq (tree_fvar x) s' = tree_subst_seq t2 s'.
+  Proof.
+    rewrite /unify_fvar. case: eqP => [ -> [ <- ] | _ ].
+    { exists [::] => //. by rewrite cats0. }
+    case: s => [ | [ ? ? ] s ] /=.
+    - case: ifP => // Hin [ <- ] /=.
+      rewrite eqxx tree_subst_single_notin ?Hin; eauto.
+    - case Heq: (unify _ _ s) => [ ? | ] // [ <- ] /=.
+      move: (tree_unify_sound _ _ _ _ Heq) => [ ? -> -> ]. eauto.
+  Qed.
+
+  Lemma unify_seq_sound f : forall ts,
+    foldr (fun t => and (forall u, unify_sound_at f t u)) True ts ->
+    forall us s s',
+    unify_seq f ts us s = Some s' ->
+    exists2 s'', s' = s ++ s'' &
+    map (tree_subst_seq^~ s') ts = map (tree_subst_seq^~ s') us.
+  Proof.
+    elim => [ _ | ? ts IH [ Hf /IH {}IH ] ] [ | ? us ] //= s ? => [ [ <- ] | ].
+    - exists [::] => //. by rewrite cats0.
+    - case Heq: (unify_seq f ts us s) => [ ? | ] //= /Hf [ ? -> -> ].
+      move: (IH _ _ _ Heq) => [ ? -> Hmap ].
+      rewrite (map_tree_subst_seq_cat ts) (map_tree_subst_seq_cat us) Hmap.
+      move: catA => <-. eauto.
+  Qed.
+
+  Lemma tree_unify_inner_sound t1 t2 : unify_sound_at tree_unify_inner t1 t2.
+  Proof.
+    elim/GenTree.tree_ind: t1 t2 =>
+      [ ? ? ? ? /unify_fvar_sound
+      | ? ? IH [ ? ? ? /unify_fvar_sound [ ? -> -> ] | ? ? ? ? ] ] /=; eauto.
+    case: eqP => // <- /(unify_seq_sound _ _ IH) [ ? -> Hmap ].
+    rewrite !tree_subst_seq_node Hmap. eauto.
+  Qed.
+
+  Variable L : seq nat.
+  Variable tree_unify_complete :
+    forall L', size L' < size L -> forall t1 t2, unify_complete_at L' unify t1 t2.
+
+  Lemma unify_fvar_complete x t2 s s' :
+    uniq L ->
+    valid_subst_seq L s ->
+    x \in L ->
+    {subset tree_fv t2 <= L} ->
+    tree_subst s' (tree_subst_seq (tree_fvar x) s)
+    = tree_subst s' (tree_subst_seq t2 s) ->
+    mgu_ext L s s' (unify_fvar x t2 s).
+  Proof.
+    rewrite /mgu_ext /unify_fvar. case: eqP => [ -> ? ? ? ? ? | Hneq ].
+    { exists [::]. rewrite cats0. eauto. }
+    case: s => [ | [ z u ] ? ] /= Huniq =>
+      [ ? | [ /andP [ Hz Hoccur ] [ HT Hvalid ] ] ] Hx HT2 Hunifies.
+    - case Hoccur : (x \in tree_fv t2).
+      { case: Hneq. apply: (unifies_occur s'); by rewrite // Hunifies. }
+      exists [:: (x, t2)] => /=. rewrite Hx Hoccur. do !split => //.
+      exists s' => ?.
+      rewrite tree_subst_comp.
+      apply /tree_subst_ext => z ? /=.
+      by case: (@eqP _ z x) => [ -> | ].
+    - rewrite Hz Hoccur /=.
+      have Hrem t : {subset tree_fv t <= L} ->
+        {subset tree_fv (tree_subst [eta tree_fvar with z |-> u] t) <= rem z L}.
+      { move => Ht y. rewrite rem_filter // mem_filter /= => /tree_fv_subst_elim /= [ w ].
+        case: (@eqP _ w z) => /= [ _ | /eqP ? ].
+        - case: (@eqP _ y z) => /= [ -> | ? /HT // ]. by rewrite (negbTE Hoccur).
+        - rewrite inE => /eqP -> /Ht ->. by rewrite andbT. }
+      have := tree_unify_complete _ _ _ _ _ _ (rem_uniq _ Huniq) Hvalid
+        (Hrem (tree_fvar x) _) (Hrem _ HT2) Hunifies.
+      case => [ | ? | ? [ ? [ -> /= ] ] ].
+      { rewrite size_rem // prednK //.
+        case: posnP => [ /size0nil HL | // ].
+        by rewrite HL in Hz. }
+      { by rewrite inE => /eqP ->. }
+      eauto 6.
+  Qed.
+
+  Lemma unify_seq_complete f : forall ts,
+    foldr (fun t => and (forall u, unify_complete_at L f t u)) True ts ->
+    forall us s s',
+    uniq L ->
+    valid_subst_seq L s ->
+    { subset flatten (map tree_fv ts) <= L } ->
+    { subset flatten (map tree_fv us) <= L } ->
+    map (tree_subst s') (map (tree_subst_seq^~ s) ts)
+    = map (tree_subst s') (map (tree_subst_seq^~ s) us) ->
+    mgu_ext L s s' (unify_seq f ts us s).
+  Proof.
+    elim => [ _ | ? ? IH [ Hf /IH {}IH ] ] [ | u us ] //= s s' ? ? => [ _ _ _ | HT1 HT2 [ ? ? ] ].
+    - exists [::]. rewrite cats0. eauto.
+    - case: (IH us s s') => // [ ? Hin | ? Hin | sd [ ? [ -> /= [ s'' Hgen ] ] ] ].
+      { by rewrite HT1 // mem_cat Hin orbT. }
+      { by rewrite HT2 // mem_cat Hin orbT. }
+      case: (Hf u (s ++ sd) s'') => // [ ? Hin | ? Hin | | sd' [ ] ].
+      { by rewrite HT1 // mem_cat Hin. }
+      { by rewrite HT2 // mem_cat Hin. }
+      { by rewrite !tree_subst_seq_cat -!Hgen. }
+      rewrite -!catA => ? [ -> [ s''' Hgen' ] ].
+      exists (sd ++ sd'); do !split => //.
+      exists s''' => ?.
+      by rewrite Hgen Hgen' tree_subst_seq_cat.
+  Qed.
+
+  Theorem tree_unify_inner_complete t1 t2 : unify_complete_at L tree_unify_inner t1 t2.
+  Proof.
+    elim/GenTree.tree_ind: t1 t2 => [ ? ? | ? ? ? [ ? | ? ? ] ] ? ? ? ? HT1 HT2 Hunifies /=.
+    - apply /unify_fvar_complete => //. apply /HT1. by rewrite inE.
+    - apply /unify_fvar_complete => //. apply /HT2. by rewrite inE.
+    - move: Hunifies. rewrite !tree_subst_seq_node /= => -[ <- ? ].
+      rewrite eqxx. exact: unify_seq_complete.
+  Qed.
+
+End UnifyInner.
+
+(* Each level of fuel eliminates a variable, so fuel n suffices for n variables. *)
+Fixpoint tree_unify_outer n :=
+  tree_unify_inner (if n is n.+1 then tree_unify_outer n else fun _ _ _ => None).
+
+Lemma tree_unify_outer_sound n t1 t2 : unify_sound_at (tree_unify_outer n) t1 t2.
+Proof. elim: n t1 t2 => [ | ? IH ] ? ?; exact: tree_unify_inner_sound. Qed.
+
+Lemma tree_unify_outer_complete L n t1 t2 :
+  size L <= n -> unify_complete_at L (tree_unify_outer n) t1 t2.
+Proof.
+  elim: n L t1 t2 => [ | ? IH ] ? ? ? Hleq; apply /tree_unify_inner_complete => ? Hlt ? ?.
+  - by move: (leq_trans Hlt Hleq).
+  - apply /IH. rewrite -ltnS. exact: (leq_trans Hlt).
+Qed.
+
+Definition tree_unify t1 t2 :=
+  omap (fun s => tree_subst_seq^~s \o tree_fvar)
+    (tree_unify_outer (size (tree_fv t1 ++ tree_fv t2)) t1 t2 [::]).
+
+Lemma valid_subst_seq_fv : forall s L,
+  uniq L ->
+  valid_subst_seq L s ->
+  forall x t, x \in tree_fv (tree_subst_seq t s) -> (x \in tree_fv t) || (x \in L).
+Proof.
+  elim => /= [ ? ? ? ? ? -> // | [ y ? ] ? IH ? Huniq [ /andP [ ? ? ] [ HT0 Hvalid ] ] ? ? /(IH _ (rem_uniq _ Huniq) Hvalid) /orP [ /tree_fv_subst_elim /= [ x ] | ] ].
+  - case: (@eqP _ x y) => /= [ -> /HT0 -> | ? ].
+    + by rewrite orbT.
+    + by rewrite inE => /eqP -> ->.
+  - rewrite (rem_filter _ Huniq) mem_filter => /= /andP [ ? -> ].
+    by rewrite orbT.
+Qed.
+
+Theorem tree_unify_sound t1 t2 s :
+  tree_unify t1 t2 = Some s ->
+  tree_subst s t1 = tree_subst s t2.
+Proof.
+  rewrite /tree_unify.
+  case Hunify: (tree_unify_outer _ t1 t2 [::]) => [ ? | ] // [ <- ].
+  move: (tree_unify_outer_sound _ _ _ _ _ Hunify) => /= [ ? [ ?  ] ].
+  by rewrite !tree_subst_seq_tree_subst.
+Qed.
+
+Lemma tree_unify_complete_aux t1 t2 s :
+  tree_subst s t1 = tree_subst s t2 ->
+  exists s', tree_unify t1 t2 = Some s' /\
+  (exists s0, forall t, tree_subst s t = tree_subst s0 (tree_subst s' t)) /\
+  (forall x y, x \in tree_fv (s' y) -> x = y \/ x \in tree_fv t1 \/ x \in tree_fv t2).
+Proof.
+  rewrite /tree_unify => ?.
+  case: (tree_unify_outer_complete (undup (tree_fv t1 ++ tree_fv t2)) _ t1 t2 (size_undup _) [::] s)
+    => //= [ | ? | ? | sd [ Hvalid [ -> [ s0 Hgen ] ] ] ].
+  - exact: undup_uniq.
+  - by rewrite mem_undup mem_cat => ->.
+  - rewrite mem_undup mem_cat => ->. exact: orbT.
+  - exists (tree_subst_seq^~sd \o tree_fvar).
+    split => //; split => [ | ? ? /(valid_subst_seq_fv _ _ (undup_uniq _) Hvalid) /= /orP [ ] ].
+    + exists s0 => ?. by rewrite Hgen tree_subst_seq_tree_subst.
+    + rewrite inE => /eqP; eauto.
+    + rewrite mem_undup mem_cat => /orP [ ? | ? ]; eauto.
+Qed.
+
+Theorem tree_unify_complete t1 t2 s :
+  tree_subst s t1 = tree_subst s t2 ->
+  exists s', tree_unify t1 t2 = Some s' /\
+  exists s0, forall t, tree_subst s t = tree_subst s0 (tree_subst s' t).
+Proof.
+  move => /tree_unify_complete_aux [ s' [ -> [ ? _ ] ] ].
+  by exists s'.
+Qed.
+
+Theorem tree_fv_unify t1 t2 s (Hunify : tree_unify t1 t2 = Some s) :
+  forall x y, x \in tree_fv (s y) -> x = y \/ x \in tree_fv t1 \/ x \in tree_fv t2.
+Proof.
+  by move: (tree_unify_sound _ _ _ Hunify) (Hunify) => /tree_unify_complete_aux [ ? [ -> [ ] ] ] _ ? [ <- ].
+Qed.

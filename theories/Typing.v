@@ -360,6 +360,27 @@ Eval compute in (typing 0 [::] (trm_let (trm_abs (trm_var 0)) (trm_app (trm_var 
 (* (fun f -> f f) (fun x -> x) *)
 Eval compute in (typing 0 [::] (trm_app (trm_abs (trm_app (trm_var 0) (trm_var 0))) (trm_abs (trm_var 0)))).
 
+(* typing_sound needs unifiers that introduce no bound variables. Renaming a
+   bound variable y in s gives another unifier, which factors through s, but
+   substitutions never remove bound variables. *)
+Lemma typ_bv_unify T1 T2 s :
+  typ_unify T1 T2 = Some s ->
+  forall x y, y \in typ_bv (s x) -> y \in typ_bv T1 \/ y \in typ_bv T2.
+Proof.
+  move => Hunify x y Hy. apply /orP /negPn /negP => /norP [ HT1 HT2 ].
+  pose r n := typ_bvar (if n == y then y.+1 else n).
+  have Hr T : y \notin typ_bv T -> typ_open r (typ_subst s T) = typ_subst (typ_open r \o s) T.
+  { move => HT. rewrite typ_open_subst_distr ?typ_open_bvar_eq // => n.
+    rewrite /r. case: eqP => // -> /(negP HT) []. }
+  have /typ_unify_complete [ ? [ ] ] :
+    typ_subst (typ_open r \o s) T1 = typ_subst (typ_open r \o s) T2.
+  { by rewrite -!Hr // (typ_unify_sound _ _ _ Hunify). }
+  rewrite Hunify => - [ <- ] [ ? /(_ (typ_fvar x)) /= Heq ].
+  have : y \in typ_bv (typ_open r (s x)) by rewrite Heq typ_bv_subst Hy.
+  rewrite typ_bv_open => /hasP [ n _ ]. rewrite /r /= inE.
+  case: (@eqP _ n y) => [ _ | Hn /eqP ? ]; [ by rewrite ltn_eqF | by case: Hn ].
+Qed.
+
 Theorem typing_sound : forall t n m G s T,
   typing n G t = Some (m, s, T) ->
   typed [::] (env_subst s G) t T /\ forall x, typ_bv (s x) =i pred0.
