@@ -56,24 +56,22 @@ Proof.
     | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
     | ? ? ? ? ? _ ? _ IHt2 ] /= ? G' Hnth; eauto.
   - move: (Hnth _ _ Hnth') => [ L Hs' ].
+    move: (maximum (env_fv M ++ env_fv G' ++ typ_fv T ++ L)) (maximum_sup (env_fv M ++ env_fv G' ++ typ_fv T ++ L)) => k Hk.
     rewrite -(env_subst_fvar M) -(env_subst_fvar G') -(typ_subst_fvar T)
-    -!(env_subst_ext (fun x => if x <= maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L))) then typ_fvar x else s (x - maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).-1) typ_fvar) => [ | ? Hin | ? Hin ].
-    + rewrite -(typ_subst_ext (fun x => if x <= maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L))) then typ_fvar x else s (x - maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).-1)) => [ | ? Hin ].
-      { rewrite -(typ_open_ext (typ_subst (fun x => if x <= maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L))) then typ_fvar x else s (x - maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).-1) \o (typ_fvar \o addn (maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).+1))) => [ | ? /typ_bv_subst_elim [ ? | [ ? ] ] /= ].
+    -!(env_subst_ext (fun x => if x <= k then typ_fvar x else s (x - k).-1) typ_fvar) => [ | ? Hin | ? Hin ].
+    + rewrite -(typ_subst_ext (fun x => if x <= k then typ_fvar x else s (x - k).-1)) => [ | ? Hin ].
+      { rewrite -(typ_open_ext (typ_subst (fun x => if x <= k then typ_fvar x else s (x - k).-1) \o (typ_fvar \o addn k.+1))) => [ | ? /typ_bv_subst_elim [ ? | [ ? ] ] /= ].
         - rewrite -typ_subst_open_distr => [ | ? ? ? ].
           + apply /typed_subst_typ => [ | ? ? ].
-            * apply: Hs' => y. apply: ex_intro2 => //. apply /negP => Hin.
-              have : (maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).+1 + y <= (maximum (env_enum_fv M (env_enum_fv G' (typ_enum_fv T L)))).
-              { apply /maximum_sup.
-                by rewrite !env_enum_fv_inE_aux typ_enum_fv_inE_aux Hin !orbT. }
-              by rewrite addSn ltnNge leq_addr.
+            * apply: Hs' => y. apply: ex_intro2 => //. apply: fresh_notin => ? Hin.
+              apply: Hk. by rewrite !mem_cat Hin !orbT.
             * by rewrite 3!fun_if /= Hs if_same.
           + by rewrite 3!fun_if /= Hs if_same.
         - by rewrite addSn ltnNge leq_addr /= subSKn addnC addnK.
         - by rewrite 3!fun_if /= Hs if_same. }
-      by rewrite maximum_sup // !env_enum_fv_inE_aux typ_enum_fv_inE_aux Hin !orbT.
-    + by rewrite maximum_sup // !env_enum_fv_inE_aux typ_enum_fv_inE_aux Hin !orbT.
-    + by rewrite maximum_sup // !env_enum_fv_inE_aux typ_enum_fv_inE_aux Hin.
+      by rewrite Hk // !mem_cat Hin !orbT.
+    + by rewrite Hk // !mem_cat Hin !orbT.
+    + by rewrite Hk // !mem_cat Hin.
   - apply /typed_abs; eauto.
     exact /IHt /typed_subst_up.
   - apply /typed_let_poly; eauto.
