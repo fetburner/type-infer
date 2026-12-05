@@ -29,11 +29,11 @@ Qed.
 Lemma typed_subst_up M G G' s T0 :
   ( forall x T, (forall d, nth d G x = T) ->
     exists (L : seq _), forall s',
-    (forall x, exists2 y, s' x = typ_fvar y & y \notin L) ->
+    renaming_avoids s' L ->
     typed M G' (s x) (typ_open s' T) ) ->
   forall x T, (forall d, nth d (T0 :: G) x = T) ->
     exists (L : seq _), forall s',
-    (forall x, exists2 y, s' x = typ_fvar y & y \notin L) ->
+    renaming_avoids s' L ->
     typed M (T0 :: G') (up s x) (typ_open s' T).
 Proof.
   move => Hnth [ ? /(_ (typ_fvar 0)) /= -> | ? ? /= /Hnth [ L ? ] ].
@@ -46,7 +46,7 @@ Lemma typed_subst M G t T :
   forall s G',
   ( forall x T, (forall d, nth d G x = T) ->
     exists (L : seq _), forall s',
-    (forall x, exists2 y, s' x = typ_fvar y & y \notin L) ->
+    renaming_avoids s' L ->
     typed M G' (s x) (typ_open s' T) ) ->
   typed M G' (subst s t) T.
 Proof.
@@ -85,7 +85,7 @@ Corollary typed_subst_single {M G t t0 T T0} :
   typed M (T0 :: G) t T ->
   forall (L : seq _),
   (forall s',
-    (forall x, exists2 y, s' x = typ_fvar y & y \notin L) ->
+    renaming_avoids s' L ->
     typed M G t0 (typ_open s' T0)) ->
   typed M G (subst (scons t0 var) t) T.
 Proof.
@@ -96,20 +96,19 @@ Proof.
   by case: (Hs x) => ? ->.
 Qed.
 
+Notation store_typed M G H :=
+  (size H = size M /\ forall i, typed M G (nth trm_unit H i) (nth typ_unit M i)).
+
 Lemma preservation :
   forall H M G,
-  size H = size M ->
-  (forall i, typed M G (nth trm_unit H i) (nth typ_unit M i)) ->
+  store_typed M G H ->
   forall t H' t',
   cbv H t H' t' ->
   forall T,
   typed M G t T ->
-  exists M', [/\ typed M' G t' T,
-    (forall x T, (forall d, nth d M x = T) -> forall d, nth d M' x = T),
-    size H' = size M' &
-    forall i, typed M' G (nth trm_unit H' i) (nth typ_unit M' i)].
+  exists M', [/\ typed M' G t' T, store_ext M M' & store_typed M' G H'].
 Proof.
-  move => H M ? Hsize ? t H' t'.
+  move => H M ? [ Hsize ? ] t H' t'.
   elim => {t H' t'}
     [ ? ? ? | ? ? ? ? ? IH | ? ? ? ? ? ? IH
     | ? ? | ? ? ? ? IH | ? ? Hnth | ? ? ? ? IH
@@ -119,49 +118,47 @@ Proof.
     exists M; split => //.
     apply /(typed_subst_single Ht11 [::]) => ? _.
     by rewrite typ_open_bvar_eq => // ?; rewrite HT1.
-  - case => ? /IH [ M' [ Ht1' HM' ? ? ] ] Ht2.
+  - case => ? /IH [ M' [ Ht1' HM' ? ] ] Ht2.
     exists M'; split => //.
     exact: typed_app Ht1' (typed_weaken_store Ht2 _ HM').
-  - case => ? Ht1 /IH [ M' [ Ht2' HM' ? ? ] ].
+  - case => ? Ht1 /IH [ M' [ Ht2' HM' ? ] ].
     exists M'; split => //.
     exact: typed_app (typed_weaken_store Ht1 _ HM') Ht2'.
   - case => T0 -> Hv'.
-    have ? : forall x T, (forall d, nth d M x = T) -> forall d, nth d (rcons M T0) x = T.
-    { move => x ? Hnth d.
-      by move: nth_rcons (leqP (size M) x) (Hnth (if x == size M then T0 else d)) => -> [ /(nth_default _) -> | ]. }
-    exists (rcons M T0); split => // [ | | ? ].
+    have ? : store_ext M (rcons M T0).
+    { move => ? ? Hnth ?.
+      by rewrite nth_rcons (nth_all_lt typ_unit (typ_fvar 0) _ Hnth). }
+    exists (rcons M T0); (do !split) => // [ | | ? ].
     + apply /typed_loc => [ | ? ]; first exact: typed_closed Hv'.
       by rewrite nth_rcons Hsize ltnn eqxx.
     + by rewrite !size_rcons Hsize.
     + rewrite !nth_rcons -Hsize.
       by case: ltngtP => // _; apply /(typed_weaken_store (M := M)).
-  - case => ? -> /IH [ M' [ ? ? ? ? ] ].
+  - case => ? -> /IH [ M' [ ? ? ? ] ].
     by exists M'; split => //; apply /typed_ref.
   - case /typed_inv => ? [ [ <- ] _ HnthM ].
     rewrite -(Hnth trm_unit) -(HnthM typ_unit).
     by exists M.
-  - case /IH => M' [ ? ? ? ? ].
+  - case /IH => M' [ ? ? ? ].
     by exists M'; split => //; apply /typed_deref.
   - case => ? [ -> /typed_inv [ ? [ [ <- ] _ HnthM ] ] ? ].
-    exists M; split => // [ | l' ].
-    + rewrite size_set_nth -Hsize.
+    exists M; (do !split) => // [ | l' ].
+    + rewrite size_set_nth Hsize.
       apply /maxn_idPr.
-      case: (leqP (size H) l) => // ?.
-      move: (HnthM typ_unit).
-      by rewrite -(HnthM (typ_fvar 0)) !nth_default -?Hsize.
+      exact: (nth_all_lt typ_unit (typ_fvar 0) _ HnthM).
     + rewrite nth_set_nth /=.
       case: (@eqP _ l' l) => [ -> | _ ] //.
       by rewrite (HnthM typ_unit).
-  - case => ? [ -> /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ].
+  - case => ? [ -> /IH [ M' [ Ht1' HM' ? ] ] Ht2 ].
     exists M'; split => //.
     exact: typed_update Ht1' (typed_weaken_store Ht2 _ HM').
-  - case => ? [ -> Ht1 /IH [ M' [ Ht2' HM' ? ? ] ] ].
+  - case => ? [ -> Ht1 /IH [ M' [ Ht2' HM' ? ] ] ].
     exists M'; split => //.
     exact: typed_update (typed_weaken_store Ht1 _ HM') Ht2'.
   - rewrite Hv => -[ L [ ? [ Ht1 Ht2 ] ] ].
     exists M; split => //.
     exact: typed_subst_single Ht2 L Ht1.
-  - rewrite (cbv_valueF Hc) => -[ ? [ /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ] ].
+  - rewrite (cbv_valueF Hc) => -[ ? [ /IH [ M' [ Ht1' HM' ? ] ] Ht2 ] ].
     exists M'; split => //.
     exact: typed_let_mono Ht1' (typed_weaken_store Ht2 _ HM').
 Qed.
@@ -185,18 +182,16 @@ Proof.
 Qed.
 
 Lemma progress H M :
-  size H = size M ->
-  (forall i, typed M [::] (nth trm_unit H i) (nth typ_unit M i)) ->
+  store_typed M [::] H ->
   forall t T,
   typed M [::] t T ->
   value t \/ exists H' t', cbv H t H' t'.
 Proof.
-  move => Hsize ? t.
+  move => [ Hsize ? ] t.
   elim: t => [ | ? | ? | ? ? | ? IHt1 ? IHt2 | ? IHt | ? IHt | ? IHt1 ? IHt2 | ? IHt1 ? ? ]
     ? /typed_inv /=; eauto.
   - case => ? [ ? [ Hnth _ _ ] ].
-    move: (Hnth typ_unit).
-    by rewrite -(Hnth (typ_bvar 0)) !nth_default.
+    case: notF. exact: (nth_all_lt typ_unit (typ_fvar 0) _ Hnth).
   - case => ? Ht1 Ht2.
     move: (IHt1 _ Ht1) => [ /(canonical_arrow^~Ht1) [ ? -> ] | [ ? [ ? ? ] ] ]; eauto.
     move: (IHt2 _ Ht2) => [ ? | [ ? [ ? ? ] ] ]; eauto.
@@ -205,11 +200,8 @@ Proof.
     case: (IHt _ Ht) => [ /(canonical_ref^~Ht) [ l Hl ] | [ ? [ ? ? ] ] ]; last by eauto.
     move: Ht; rewrite Hl => /typed_inv /= [ ? [ _ _ Hnth ] ].
     right. exists H, (nth trm_unit H l). apply /cbv_deref => ?.
-    case: (leqP (size H) l).
-    + rewrite Hsize => ?.
-      move: (Hnth typ_unit).
-      by rewrite -(Hnth (typ_fvar 0)) !(@nth_default _ _ M).
-    + exact /set_nth_default.
+    apply /set_nth_default. rewrite Hsize.
+    exact: (nth_all_lt typ_unit (typ_fvar 0) _ Hnth).
   - case => ? [ _ Ht1 Ht2 ].
     move: (IHt1 _ Ht1) => [ /(canonical_ref^~Ht1) [ l -> ] | [ ? [ ? ? ] ] ]; eauto.
     move: (IHt2 _ Ht2) => [ ? | [ ? [ ? ? ] ] ]; eauto.

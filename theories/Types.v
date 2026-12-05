@@ -159,6 +159,33 @@ Proof.
   rewrite typ_bv_open => /hasP [ ? ]. eauto.
 Qed.
 
+Notation typ_closed T := (typ_bv T =i pred0).
+
+(* s instantiates every bound variable with a free variable outside L.
+   is_true is written out so that goals print the notation back. *)
+Notation renaming_avoids s L := (forall x, exists2 y, s x = typ_fvar y & is_true (y \notin L)).
+
+Lemma typ_closed_subst {s T} :
+  typ_closed T -> (forall x, typ_closed (s x)) -> typ_closed (typ_subst s T).
+Proof.
+  move => HT Hs y. rewrite typ_bv_subst HT.
+  apply /negbTE /hasPn => ? _. by rewrite Hs.
+Qed.
+
+Lemma typ_closed_subst_elim {s T x} :
+  x \in typ_fv T -> typ_closed (typ_subst s T) -> typ_closed (s x).
+Proof.
+  move => Hx HsT y. apply /negbTE /negP => Hy.
+  by move: (typ_bv_subst_intro_sub _ _ _ _ Hx Hy); rewrite HsT.
+Qed.
+
+Lemma typ_closed_open {s} :
+  (forall x, typ_closed (s x)) -> forall T, typ_closed (typ_open s T).
+Proof.
+  move => Hs ? y. rewrite typ_bv_open.
+  apply /negbTE /hasPn => ? _. by rewrite Hs.
+Qed.
+
 Lemma typ_fv_open s x T :
   (x \in typ_fv (typ_open s T))
   = (x \in typ_fv T) || has (fun y => x \in typ_fv (s y)) (typ_bv T).
