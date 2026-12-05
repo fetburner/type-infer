@@ -212,34 +212,35 @@ Proof.
     apply /Hfresh; by rewrite mem_cat Hin ?orbT.
 Qed.
 
-(* Unification is proved once on trees (Unify.v). A node label codes a symbol
-   in nat + nat: inl n is the bound variable n and inr k the k-th type
-   constructor, so a new constructor leaves the other codes unchanged. *)
-Definition typ_label (s : nat + nat) :=
-  match s with inl n => n.*2 | inr k => k.*2.+1 end.
-Arguments typ_label : simpl never.
+(* Unification is proved once on trees (Unify.v). The node labels of a type
+   are its head symbols other than variables, pickled into nat. *)
+Inductive typ_sym := sym_unit | sym_ref | sym_arrow | sym_bvar (n : nat).
 
-Definition typ_symbol n : nat + nat := if odd n then inr n./2 else inl n./2.
-
-Lemma typ_labelK : cancel typ_label typ_symbol.
-Proof. by case => ?; rewrite /typ_symbol /typ_label /= ?odd_double ?doubleK ?uphalf_double. Qed.
+(* A bijection with nat, linear so that labels stay small; bound variables
+   come last, so a new symbol only shifts their code. *)
+Definition sym_code s :=
+  match s with sym_unit => 0 | sym_ref => 1 | sym_arrow => 2 | sym_bvar n => n.+3 end.
+Definition sym_decode n :=
+  match n with 0 => sym_unit | 1 => sym_ref | 2 => sym_arrow | n.+3 => sym_bvar n end.
+Lemma sym_codeK : cancel sym_code sym_decode. Proof. by case. Qed.
+HB.instance Definition _ := Countable.copy typ_sym (can_type sym_codeK).
 
 Fixpoint tree_of_typ T : tree :=
   match T with
-  | typ_unit => tree_node (typ_label (inr 0)) [::]
+  | typ_unit => tree_node (pickle sym_unit) [::]
   | typ_fvar x => tree_fvar x
-  | typ_bvar n => tree_node (typ_label (inl n)) [::]
-  | typ_ref T => tree_node (typ_label (inr 1)) [:: tree_of_typ T]
-  | typ_arrow T1 T2 => tree_node (typ_label (inr 2)) [:: tree_of_typ T1; tree_of_typ T2]
+  | typ_bvar n => tree_node (pickle (sym_bvar n)) [::]
+  | typ_ref T => tree_node (pickle sym_ref) [:: tree_of_typ T]
+  | typ_arrow T1 T2 => tree_node (pickle sym_arrow) [:: tree_of_typ T1; tree_of_typ T2]
   end.
 
 (* The symbol coded by n applied to Ts; ill-formed nodes become typ_unit,
    so that typ_of_tree commutes with every substitution. *)
 Definition typ_of_node n Ts :=
-  match typ_symbol n, Ts with
-  | inl n, [::] => typ_bvar n
-  | inr 1, [:: T] => typ_ref T
-  | inr 2, [:: T1; T2] => typ_arrow T1 T2
+  match (unpickle n : option typ_sym), Ts with
+  | Some (sym_bvar n), [::] => typ_bvar n
+  | Some sym_ref, [:: T] => typ_ref T
+  | Some sym_arrow, [:: T1; T2] => typ_arrow T1 T2
   | _, _ => typ_unit
   end.
 
@@ -251,10 +252,10 @@ Fixpoint typ_of_tree (t : tree) : typ :=
 
 Lemma typ_subst_typ_of_node s n Ts :
   typ_subst s (typ_of_node n Ts) = typ_of_node n (map (typ_subst s) Ts).
-Proof. by rewrite /typ_of_node; case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ]. Qed.
+Proof. by rewrite /typ_of_node; case: (unpickle n : option typ_sym) Ts => [ [ | | | ? ] | ] [ | ? [ | ? [ | ? ? ] ] ]. Qed.
 
 Lemma tree_of_typK : cancel tree_of_typ typ_of_tree.
-Proof. by elim => //= [ ? | ? -> | ? -> ? -> ]; rewrite /typ_of_node typ_labelK. Qed.
+Proof. by elim => //= [ ? -> | ? -> ? -> ]. Qed.
 
 Lemma tree_of_typ_subst s T :
   tree_of_typ (typ_subst s T) = tree_subst (tree_of_typ \o s) (tree_of_typ T).
