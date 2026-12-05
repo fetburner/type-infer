@@ -16,12 +16,6 @@ Fixpoint tree_fv (t : tree) : seq nat :=
   | tree_node _ ts => flatten (map tree_fv ts)
   end.
 
-Fixpoint tree_labels (t : tree) : seq nat :=
-  match t with
-  | tree_fvar _ => [::]
-  | tree_node n ts => n :: flatten (map tree_labels ts)
-  end.
-
 Fixpoint tree_subst s (t : tree) : tree :=
   match t with
   | tree_fvar x => s x
@@ -67,40 +61,6 @@ Corollary tree_fv_subst_elim s t x :
   exists2 y, x \in tree_fv (s y) & y \in tree_fv t.
 Proof.
   rewrite tree_fv_subst => /hasP [ ? ]. eauto.
-Qed.
-
-Lemma tree_labels_subst s x t :
-  (x \in tree_labels (tree_subst s t))
-  = (x \in tree_labels t) || has (fun y => x \in tree_labels (s y)) (tree_fv t).
-Proof.
-  elim/GenTree.tree_ind: t => [ ? /= | ? ts IH /= ]; rewrite ?orbF // !inE -orbA.
-  congr orb.
-  by elim: ts IH => //= ? ? IHts [ IHt /IHts ]; rewrite !mem_cat has_cat IHt => ->; rewrite orbACA.
-Qed.
-
-(* Renaming the label n to m commutes with substitutions on terms without n,
-   which shows that most general unifiers only use labels of their inputs. *)
-Fixpoint tree_relabel n m (t : tree) : tree :=
-  match t with
-  | tree_fvar x => tree_fvar x
-  | tree_node k ts => tree_node (if k == n then m else k) (map (tree_relabel n m) ts)
-  end.
-
-Lemma tree_relabel_subst n m s t :
-  n \notin tree_labels t -> tree_relabel n m (tree_subst s t) = tree_subst (tree_relabel n m \o s) t.
-Proof.
-  elim/GenTree.tree_ind: t => // ? ts IH /=.
-  rewrite inE negb_or eq_sym => /andP [ /negbTE -> Hts ]. congr tree_node. rewrite -map_comp.
-  elim: ts IH Hts => //= ? ? IHts [ IHt /IHts {}IHts ].
-  by rewrite mem_cat negb_or => /andP [ /IHt -> /IHts -> ].
-Qed.
-
-Lemma tree_labels_relabel n m t : n != m -> n \notin tree_labels (tree_relabel n m t).
-Proof.
-  move => ?. elim/GenTree.tree_ind: t => // ? ts IH /=.
-  rewrite inE negb_or. apply /andP. split.
-  - by case: ifP => [ _ | /negbT ]; rewrite // eq_sym.
-  - elim: ts IH => //= ? ? IHts [ IHt /IHts ]. by rewrite mem_cat negb_or IHt.
 Qed.
 
 Lemma tree_subst_single_notin u t x (Hnotin : x \notin tree_fv t) :
@@ -398,17 +358,4 @@ Theorem tree_fv_unify t1 t2 s (Hunify : tree_unify t1 t2 = Some s) :
   forall x y, x \in tree_fv (s y) -> x = y \/ x \in tree_fv t1 \/ x \in tree_fv t2.
 Proof.
   by move: (tree_unify_sound _ _ _ Hunify) (Hunify) => /tree_unify_complete_aux [ ? [ -> [ ] ] ] _ ? [ <- ].
-Qed.
-
-Theorem tree_labels_unify t1 t2 s :
-  tree_unify t1 t2 = Some s ->
-  forall x n, n \in tree_labels (s x) -> n \in tree_labels t1 \/ n \in tree_labels t2.
-Proof.
-  move => Hunify x n Hn. apply /orP /negPn /negP => /norP [ Ht1 Ht2 ].
-  have /tree_unify_complete [ ? [ ] ] :
-    tree_subst (tree_relabel n n.+1 \o s) t1 = tree_subst (tree_relabel n n.+1 \o s) t2.
-  { by rewrite -(tree_relabel_subst _ n.+1 s _ Ht1) -(tree_relabel_subst _ n.+1 s _ Ht2) (tree_unify_sound _ _ _ Hunify). }
-  rewrite Hunify => - [ <- ] [ ? /(_ (tree_fvar x)) /= Heq ].
-  move: (tree_labels_relabel n n.+1 (s x) (negbT (ltn_eqF (ltnSn n)))).
-  by rewrite Heq tree_labels_subst Hn.
 Qed.

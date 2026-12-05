@@ -224,12 +224,6 @@ Definition typ_symbol n : nat + nat := if odd n then inr n./2 else inl n./2.
 Lemma typ_labelK : cancel typ_label typ_symbol.
 Proof. by case => ?; rewrite /typ_symbol /typ_label /= ?odd_double ?doubleK ?uphalf_double. Qed.
 
-Lemma typ_symbolK : cancel typ_symbol typ_label.
-Proof. move => n. rewrite /typ_symbol -[n in RHS]odd_double_half. by case: (odd n). Qed.
-
-Lemma typ_label_eq s1 s2 : (typ_label s1 == typ_label s2) = (s1 == s2).
-Proof. apply: inj_eq. exact: can_inj typ_labelK. Qed.
-
 Fixpoint tree_of_typ T : tree :=
   match T with
   | typ_unit => tree_node (typ_label (inr 0)) [::]
@@ -265,14 +259,6 @@ Proof.
   by case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ] //= ?; rewrite ?cats0.
 Qed.
 
-Lemma typ_bv_typ_of_node n Ts x :
-  x \in typ_bv (typ_of_node n Ts) -> (typ_label (inl x) == n) || (x \in flatten (map typ_bv Ts)).
-Proof.
-  rewrite /typ_of_node. move: (typ_symbolK n).
-  case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ] //= <-;
-  by rewrite ?inE ?cats0 ?typ_label_eq /= ?orbF.
-Qed.
-
 Lemma tree_of_typK : cancel tree_of_typ typ_of_tree.
 Proof. by elim => //= [ ? | ? -> | ? -> ? -> ]; rewrite /typ_of_node typ_labelK. Qed.
 
@@ -291,24 +277,9 @@ Qed.
 Lemma tree_fv_tree_of_typ T : tree_fv (tree_of_typ T) = typ_fv T.
 Proof. by elim: T => //= [ ? -> | ? -> ? -> ]; rewrite ?cats0. Qed.
 
-Lemma tree_labels_tree_of_typ T x :
-  (typ_label (inl x) \in tree_labels (tree_of_typ T)) = (x \in typ_bv T).
-Proof.
-  by elim: T => //= [ | ? | ? IHT | ? IHT1 ? IHT2 ];
-  rewrite !inE ?cats0 ?mem_cat ?IHT ?IHT1 ?IHT2 typ_label_eq.
-Qed.
-
 Lemma typ_fv_typ_of_tree t : {subset typ_fv (typ_of_tree t) <= tree_fv t}.
 Proof.
   elim/GenTree.tree_ind: t => [ [ ] ? ? // | ? ts IH ? /typ_fv_typ_of_node ].
-  elim: ts IH => //= ? ? IHts [ IHt /IHts {}IHts ].
-  by rewrite !mem_cat => /orP [ /IHt | /IHts ] ->; rewrite ?orbT.
-Qed.
-
-Lemma typ_bv_typ_of_tree t x : x \in typ_bv (typ_of_tree t) -> typ_label (inl x) \in tree_labels t.
-Proof.
-  elim/GenTree.tree_ind: t => // ? ts IH /typ_bv_typ_of_node /=.
-  rewrite inE => /orP [ -> // | Hin ]. apply /orP /or_intror. move: Hin.
   elim: ts IH => //= ? ? IHts [ IHt /IHts {}IHts ].
   by rewrite !mem_cat => /orP [ /IHt | /IHts ] ->; rewrite ?orbT.
 Qed.
@@ -348,7 +319,18 @@ Theorem typ_bv_unify T1 T2 s :
   typ_unify T1 T2 = Some s ->
   forall x y, y \in typ_bv (s x) -> y \in typ_bv T1 \/ y \in typ_bv T2.
 Proof.
-  rewrite /typ_unify.
-  case Hunify: tree_unify => [ ? | ] // [ <- ] ? ? /typ_bv_typ_of_tree /(tree_labels_unify _ _ _ Hunify).
-  by rewrite !tree_labels_tree_of_typ.
+  (* Renaming the bound variable y in s gives another unifier, which factors
+     through s, but substitutions never remove bound variables. *)
+  move => Hunify x y Hy. apply /orP /negPn /negP => /norP [ HT1 HT2 ].
+  pose r n := typ_bvar (if n == y then y.+1 else n).
+  have Hr T : y \notin typ_bv T -> typ_open r (typ_subst s T) = typ_subst (typ_open r \o s) T.
+  { move => HT. rewrite typ_open_subst_distr ?typ_open_bvar_eq // => n.
+    rewrite /r. case: eqP => // -> /(negP HT) []. }
+  have /typ_unify_complete [ ? [ ] ] :
+    typ_subst (typ_open r \o s) T1 = typ_subst (typ_open r \o s) T2.
+  { by rewrite -!Hr // (typ_unify_sound _ _ _ Hunify). }
+  rewrite Hunify => - [ <- ] [ ? /(_ (typ_fvar x)) /= Heq ].
+  have : y \in typ_bv (typ_open r (s x)) by rewrite Heq typ_bv_subst Hy.
+  rewrite typ_bv_open => /hasP [ n _ ]. rewrite /r /= inE.
+  case: (@eqP _ n y) => [ _ | Hn /eqP ? ]; [ by rewrite ltn_eqF | by case: Hn ].
 Qed.
