@@ -47,14 +47,6 @@ Proof.
     by rewrite IHt ?IHts // => ? Hin; apply /Hext; rewrite mem_cat Hin ?orbT.
 Qed.
 
-Corollary tree_subst_fvar_eq s t :
-  { in tree_fv t, s =1 tree_fvar } ->
-  tree_subst s t = t.
-Proof.
-  move => /tree_subst_ext ->.
-  by rewrite tree_subst_fvar.
-Qed.
-
 Lemma tree_subst_comp s s' t :
   tree_subst s (tree_subst s' t) = tree_subst (tree_subst s \o s') t.
 Proof.
@@ -114,11 +106,11 @@ Qed.
 Lemma tree_subst_single_notin u t x (Hnotin : x \notin tree_fv t) :
   tree_subst [eta tree_fvar with x |-> u] t = t.
 Proof.
-  rewrite tree_subst_fvar_eq => // y /= Hin.
+  rewrite -[RHS]tree_subst_fvar. apply /tree_subst_ext => y /= Hin.
   by move: (@eqP _ y x) Hin Hnotin => [ -> -> | ].
 Qed.
 
-Lemma unifies_occur_aux s x t :
+Lemma unifies_occur s x t :
   x \in tree_fv t -> tree_size (tree_subst s t) <= tree_size (s x) -> t = tree_fvar x.
 Proof.
   elim/GenTree.tree_ind: t => [ ? /= | ? ts ].
@@ -129,15 +121,6 @@ Proof.
       * by rewrite ltnNge leq_addr.
       * exact: (leq_trans (leq_addr _ _) (ltnW Hsize)).
     + by move: (IHts (leq_ltn_trans (leq_addl _ _) Hsize)).
-Qed.
-
-Corollary unifies_occur s t x :
-  s x = tree_subst s t ->
-  x \in tree_fv t ->
-  t = tree_fvar x.
-Proof.
-  move => Hsize /(unifies_occur_aux s).
-  rewrite Hsize leqnn. eauto.
 Qed.
 
 Definition tree_subst_seq :=
@@ -281,7 +264,7 @@ Section UnifyInner.
     case: s => [ | [ z u ] ? ] /= Huniq =>
       [ ? | [ /andP [ Hz Hoccur ] [ HT Hvalid ] ] ] Hx HT2 Hunifies.
     - case Hoccur : (x \in tree_fv t2).
-      { by case: Hneq; apply: (unifies_occur _ _ _ Hunifies). }
+      { case: Hneq. apply: (unifies_occur s'); by rewrite // Hunifies. }
       exists [:: (x, t2)] => /=. rewrite Hx Hoccur. do !split => //.
       exists s' => ?.
       rewrite tree_subst_comp.
