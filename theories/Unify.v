@@ -4,40 +4,37 @@ From Stdlib Require Wf_nat.
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
 
-(* First-order terms: variables (inl), rigid constants (inr) and labelled nodes.
-   Types embed into them, so unification is proved once for every type language. *)
-Notation tree := (GenTree.tree (nat + nat)).
-Notation tree_fvar x := (GenTree.Leaf (inl x)).
-Notation tree_bvar n := (GenTree.Leaf (inr n)).
+(* First-order terms: variables are leaves, and function symbols, constants
+   included, are node labels. Types embed into them, so unification is proved
+   once for every type language. *)
+Notation tree := (GenTree.tree nat).
+Notation tree_fvar := (@GenTree.Leaf _).
 Notation tree_node := GenTree.Node.
 
 Fixpoint tree_fv (t : tree) : seq nat :=
   match t with
   | tree_fvar x => [:: x]
-  | tree_bvar _ => [::]
   | tree_node _ ts => flatten (map tree_fv ts)
   end.
 
-Fixpoint tree_bv (t : tree) : seq nat :=
+Fixpoint tree_labels (t : tree) : seq nat :=
   match t with
   | tree_fvar _ => [::]
-  | tree_bvar n => [:: n]
-  | tree_node _ ts => flatten (map tree_bv ts)
+  | tree_node n ts => n :: flatten (map tree_labels ts)
   end.
 
 Fixpoint tree_subst s (t : tree) : tree :=
   match t with
   | tree_fvar x => s x
-  | tree_bvar n => tree_bvar n
   | tree_node n ts => tree_node n (map (tree_subst s) ts)
   end.
 
 Fixpoint tree_size (t : tree) :=
   if t is tree_node _ ts then (sumn (map tree_size ts)).+1 else 1.
 
-Lemma tree_subst_fvar t : tree_subst (fun x => tree_fvar x) t = t.
+Lemma tree_subst_fvar t : tree_subst tree_fvar t = t.
 Proof.
-  elim/GenTree.tree_ind: t => [ [ ] // | ? ts IH /= ].
+  elim/GenTree.tree_ind: t => // ? ts IH /=.
   congr tree_node. by elim: ts IH => //= ? ? IHts [ -> /IHts -> ].
 Qed.
 
@@ -45,14 +42,14 @@ Lemma tree_subst_ext s s' t :
   { in tree_fv t, s =1 s' } ->
   tree_subst s t = tree_subst s' t.
 Proof.
-  elim/GenTree.tree_ind: t => [ [ ? /= -> // | // ] | ? ts IH /= Hext ].
+  elim/GenTree.tree_ind: t => [ ? /= -> // | ? ts IH /= Hext ].
   - by rewrite inE.
   - congr tree_node. elim: ts IH Hext => //= ? ? IHts [ IHt /IHts {}IHts ] Hext.
     by rewrite IHt ?IHts // => ? Hin; apply /Hext; rewrite mem_cat Hin ?orbT.
 Qed.
 
 Corollary tree_subst_fvar_eq s t :
-  { in tree_fv t, s =1 (fun x => tree_fvar x) } ->
+  { in tree_fv t, s =1 tree_fvar } ->
   tree_subst s t = t.
 Proof.
   move => /tree_subst_ext ->.
@@ -62,14 +59,14 @@ Qed.
 Lemma tree_subst_comp s s' t :
   tree_subst s (tree_subst s' t) = tree_subst (tree_subst s \o s') t.
 Proof.
-  elim/GenTree.tree_ind: t => [ [ ] // | ? ts IH /= ].
+  elim/GenTree.tree_ind: t => // ? ts IH /=.
   congr tree_node. by elim: ts IH => //= ? ? IHts [ -> /IHts -> ].
 Qed.
 
 Lemma tree_fv_subst s t x :
   (x \in tree_fv (tree_subst s t)) = has (fun y => x \in tree_fv (s y)) (tree_fv t).
 Proof.
-  elim/GenTree.tree_ind: t => [ [ ? /= | // ] | ? ts IH /= ].
+  elim/GenTree.tree_ind: t => [ ? /= | ? ts IH /= ].
   - by rewrite orbF.
   - by elim: ts IH => //= ? ? IHts [ IHt /IHts ]; rewrite mem_cat has_cat IHt => ->.
 Qed.
@@ -81,23 +78,24 @@ Proof.
   rewrite tree_fv_subst => /hasP [ ? ]. eauto.
 Qed.
 
-Lemma tree_bv_subst s x t :
-  (x \in tree_bv (tree_subst s t))
-  = (x \in tree_bv t) || has (fun y => x \in tree_bv (s y)) (tree_fv t).
+Lemma tree_labels_subst s x t :
+  (x \in tree_labels (tree_subst s t))
+  = (x \in tree_labels t) || has (fun y => x \in tree_labels (s y)) (tree_fv t).
 Proof.
-  elim/GenTree.tree_ind: t => [ [ ? /= | ? /= ] | ? ts IH /= ]; rewrite ?orbF //.
+  elim/GenTree.tree_ind: t => [ ? /= | ? ts IH /= ]; rewrite ?orbF // !inE -orbA.
+  congr orb.
   by elim: ts IH => //= ? ? IHts [ IHt /IHts ]; rewrite !mem_cat has_cat IHt => ->; rewrite orbACA.
 Qed.
 
-Corollary tree_bv_subst_elim s t x :
-  x \in tree_bv (tree_subst s t) ->
-  x \in tree_bv t \/ exists2 y, x \in tree_bv (s y) & y \in tree_fv t.
+Corollary tree_labels_subst_elim s t x :
+  x \in tree_labels (tree_subst s t) ->
+  x \in tree_labels t \/ exists2 y, x \in tree_labels (s y) & y \in tree_fv t.
 Proof.
-  rewrite tree_bv_subst => /orP [ | /hasP [ ? ] ]; eauto.
+  rewrite tree_labels_subst => /orP [ | /hasP [ ? ] ]; eauto.
 Qed.
 
 Lemma tree_subst_single_notin u t x (Hnotin : x \notin tree_fv t) :
-  tree_subst [eta (fun y => tree_fvar y) with x |-> u] t = t.
+  tree_subst [eta tree_fvar with x |-> u] t = t.
 Proof.
   rewrite tree_subst_fvar_eq => // y /= Hin.
   by move: (@eqP _ y x) Hin Hnotin => [ -> -> | ].
@@ -106,7 +104,7 @@ Qed.
 Lemma unifies_occur_aux s x t :
   x \in tree_fv t -> tree_size (tree_subst s t) <= tree_size (s x) -> t = tree_fvar x.
 Proof.
-  elim/GenTree.tree_ind: t => [ [ ? /= | // ] | ? ts ].
+  elim/GenTree.tree_ind: t => [ ? /= | ? ts ].
   - by rewrite inE => /eqP <-.
   - elim: ts => //= ? ? IHts [ IHt /IHts {}IHts ].
     rewrite mem_cat => /orP [ /IHt {}IHt | /IHts {}IHts ] Hsize.
@@ -126,15 +124,11 @@ Proof.
 Qed.
 
 Definition tree_subst_seq :=
-  foldl (fun t '(x, u) => tree_subst [eta (fun y => tree_fvar y) with x |-> u] t).
+  foldl (fun t '(x, u) => tree_subst [eta tree_fvar with x |-> u] t).
 
 Lemma tree_subst_seq_node n : forall s ts,
   tree_subst_seq (tree_node n ts) s = tree_node n (map (tree_subst_seq^~ s) ts).
 Proof. elim => [ | [ ? ? ] ? IH ] /= ?; [ by rewrite map_id | by rewrite IH -map_comp ]. Qed.
-
-Lemma tree_subst_seq_bvar n : forall s,
-  tree_subst_seq (tree_bvar n) s = tree_bvar n.
-Proof. by elim => [ | [ ] ]. Qed.
 
 Corollary tree_subst_seq_cat : forall t s s',
   tree_subst_seq t (s ++ s') = tree_subst_seq (tree_subst_seq t s) s'.
@@ -145,7 +139,7 @@ Corollary map_tree_subst_seq_cat ts s s' :
 Proof. rewrite -map_comp. apply: eq_map => ?. exact: tree_subst_seq_cat. Qed.
 
 Lemma tree_subst_seq_tree_subst : forall s t,
-  tree_subst_seq t s = tree_subst (tree_subst_seq^~s \o (fun x => tree_fvar x)) t.
+  tree_subst_seq t s = tree_subst (tree_subst_seq^~s \o tree_fvar) t.
 Proof.
   elim => [ | [ ? ? ] ? IH ] /= ?.
   - by rewrite tree_subst_fvar.
@@ -174,8 +168,8 @@ Section UnifyInner.
       | (z, u) :: s =>
           omap (cons (z, u))
             (unify
-              (tree_subst [eta (fun w => tree_fvar w) with z |-> u] (tree_fvar x))
-              (tree_subst [eta (fun w => tree_fvar w) with z |-> u] (tree_fvar y)) s)
+              (tree_subst [eta tree_fvar with z |-> u] (tree_fvar x))
+              (tree_subst [eta tree_fvar with z |-> u] (tree_fvar y)) s)
       end.
 
   Definition flex_rigid x t2 s :=
@@ -186,8 +180,8 @@ Section UnifyInner.
     | (z, u) :: s =>
         omap (cons (z, u))
           (unify
-            (tree_subst [eta (fun w => tree_fvar w) with z |-> u] (tree_fvar x))
-            (tree_subst [eta (fun w => tree_fvar w) with z |-> u] t2) s)
+            (tree_subst [eta tree_fvar with z |-> u] (tree_fvar x))
+            (tree_subst [eta tree_fvar with z |-> u] t2) s)
     end.
 
   Fixpoint tree_unify_inner t1 t2 s :=
@@ -195,11 +189,8 @@ Section UnifyInner.
     | tree_fvar x, tree_fvar y => flex_flex x y s
     | tree_fvar x, _ => flex_rigid x t2 s
     | _, tree_fvar y => flex_rigid y t1 s
-    | tree_bvar x, tree_bvar y =>
-        if x == y then Some s else None
     | tree_node n ts, tree_node m us =>
         if n == m then unify_seq tree_unify_inner ts us s else None
-    | _, _ => None
     end.
 
   Hypothesis tree_unify_sound :
@@ -256,13 +247,10 @@ Section UnifyInner.
     tree_subst_seq t1 s' = tree_subst_seq t2 s'.
   Proof.
     elim/GenTree.tree_ind =>
-      [ [ ? [ [ ? ? ? /flex_flex_sound | ? ? ? /flex_rigid_sound ] | ? ? ? ? /flex_rigid_sound ]
-        | ? [ [ ? ? ? /flex_rigid_sound [ ? -> -> ] | ? ? ? ] | ? ? ? ? // ] ]
-      | ? ? IH [ [ ? ? ? /flex_rigid_sound [ ? -> -> ] | ? ? ? // ] | ? ? ? ? ] ] /=; eauto.
-    - case: eqP => // -> [ <- ].
-      exists [::] => //. by rewrite cats0.
-    - case: eqP => // <- /(unify_seq_sound _ _ IH) [ ? -> Hmap ].
-      rewrite !tree_subst_seq_node Hmap. eauto.
+      [ ? [ ? ? ? /flex_flex_sound | ? ? ? ? /flex_rigid_sound ]
+      | ? ? IH [ ? ? ? /flex_rigid_sound [ ? -> -> ] | ? ? ? ? ] ] /=; eauto.
+    case: eqP => // <- /(unify_seq_sound _ _ IH) [ ? -> Hmap ].
+    rewrite !tree_subst_seq_node Hmap. eauto.
   Qed.
 
   Fixpoint valid_subst_seq L s : Prop :=
@@ -406,71 +394,64 @@ Section UnifyInner.
     exists s0, forall t,
     tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
   Proof.
-    elim/GenTree.tree_ind => [ [ ? | x ] | ? ? ? ] [ [ ? | y ] | ? ? ] /= ? ? ? ? HT1 HT2 Hunifies.
+    elim/GenTree.tree_ind => [ ? | ? ? ? ] [ ? | ? ? ] /= ? ? ? ? HT1 HT2 Hunifies.
     - apply /flex_flex_complete => //; [ apply /HT1 | apply /HT2 ]; by rewrite inE.
     - apply /flex_rigid_complete => //. apply /HT1. by rewrite inE.
-    - apply /flex_rigid_complete => //. apply /HT1. by rewrite inE.
     - apply /flex_rigid_complete => //. apply /HT2. by rewrite inE.
-    - case: (@eqP _ x y) => [ _ | ? ].
-      + exists [::]. rewrite cats0. eauto.
-      + move: Hunifies. by rewrite !tree_subst_seq_bvar /= => -[ ].
-    - move: Hunifies. by rewrite tree_subst_seq_bvar tree_subst_seq_node.
-    - apply /flex_rigid_complete => //. apply /HT2. by rewrite inE.
-    - move: Hunifies. by rewrite tree_subst_seq_bvar tree_subst_seq_node.
     - move: Hunifies. rewrite !tree_subst_seq_node /= => -[ <- ? ].
       rewrite eqxx. exact: unify_seq_complete.
   Qed.
 
-  Definition bound_subst_seq : seq (nat * tree) -> Prop :=
-    foldr (fun '(_, t) => and {subset tree_bv t <= L}) True.
+  Definition labels_subst_seq : seq (nat * tree) -> Prop :=
+    foldr (fun '(_, t) => and {subset tree_labels t <= L}) True.
 
-  Hypothesis tree_bv_unify :
+  Hypothesis tree_labels_unify :
     forall t1 t2 s s',
-    bound_subst_seq s ->
-    {subset tree_bv t1 <= L} ->
-    {subset tree_bv t2 <= L} ->
+    labels_subst_seq s ->
+    {subset tree_labels t1 <= L} ->
+    {subset tree_labels t2 <= L} ->
     unify t1 t2 s = Some s' ->
-    bound_subst_seq s'.
+    labels_subst_seq s'.
 
-  Lemma flex_rigid_bound x t2 s' : forall s,
-    bound_subst_seq s ->
-    {subset tree_bv t2 <= L} ->
+  Lemma flex_rigid_labels x t2 s' : forall s,
+    labels_subst_seq s ->
+    {subset tree_labels t2 <= L} ->
     flex_rigid x t2 s = Some s' ->
-    bound_subst_seq s'.
+    labels_subst_seq s'.
   Proof.
     move => [ ? ? /= | [ z ? ] s /= [ HT ? ] HT2 ].
     - by case: ifP => // _ [ <- ].
     - case Hunify: (unify _ _ s) => [ ? | ] // [ <- ].
       split; eauto.
-      apply: (tree_bv_unify _ _ _ _ _ _ _ Hunify) => // ? => [ | /tree_bv_subst_elim [ /HT2 // | [ y /= ] ] ].
+      apply: (tree_labels_unify _ _ _ _ _ _ _ Hunify) => // ? => [ | /tree_labels_subst_elim [ /HT2 // | [ y /= ] ] ].
       + by case: (x == z) => // /HT.
       + by case: (y == z) => // /HT.
   Qed.
 
-  Lemma flex_flex_bound x y s s' :
-    bound_subst_seq s ->
+  Lemma flex_flex_labels x y s s' :
+    labels_subst_seq s ->
     flex_flex x y s = Some s' ->
-    bound_subst_seq s'.
+    labels_subst_seq s'.
   Proof.
-    move: (flex_rigid_bound x (tree_fvar y) s' s).
+    move: (flex_rigid_labels x (tree_fvar y) s' s).
     rewrite /flex_rigid /flex_flex /= inE.
     case: (x == y) => [ _ ? [ <- ] // | Hflex_rigid ? ].
     exact /Hflex_rigid.
   Qed.
 
-  Lemma unify_seq_bound f : forall ts,
+  Lemma unify_seq_labels f : forall ts,
     foldr (fun t => and (forall u s s',
-      bound_subst_seq s ->
-      {subset tree_bv t <= L} ->
-      {subset tree_bv u <= L} ->
+      labels_subst_seq s ->
+      {subset tree_labels t <= L} ->
+      {subset tree_labels u <= L} ->
       f t u s = Some s' ->
-      bound_subst_seq s')) True ts ->
+      labels_subst_seq s')) True ts ->
     forall us s s',
-    bound_subst_seq s ->
-    {subset flatten (map tree_bv ts) <= L} ->
-    {subset flatten (map tree_bv us) <= L} ->
+    labels_subst_seq s ->
+    {subset flatten (map tree_labels ts) <= L} ->
+    {subset flatten (map tree_labels us) <= L} ->
     unify_seq f ts us s = Some s' ->
-    bound_subst_seq s'.
+    labels_subst_seq s'.
   Proof.
     elim => [ _ | ? ts IH [ Hf /IH {}IH ] ] [ | ? us ] //= s ? => [ ? _ _ [ <- ] // | ? HT1 HT2 ].
     case Hunify: (unify_seq f ts us s) => [ ? | ] //=.
@@ -481,19 +462,18 @@ Section UnifyInner.
     - apply /HT2. by rewrite mem_cat Hin.
   Qed.
 
-  Lemma tree_unify_inner_bound : forall t1 t2 s s',
-    bound_subst_seq s ->
-    {subset tree_bv t1 <= L} ->
-    {subset tree_bv t2 <= L} ->
+  Lemma tree_unify_inner_labels : forall t1 t2 s s',
+    labels_subst_seq s ->
+    {subset tree_labels t1 <= L} ->
+    {subset tree_labels t2 <= L} ->
     tree_unify_inner t1 t2 s = Some s' ->
-    bound_subst_seq s'.
+    labels_subst_seq s'.
   Proof.
     elim/GenTree.tree_ind =>
-      [ [ ? [ [ ? ? ? ? ? ? /flex_flex_bound | ? ? ? ? ? ? /flex_rigid_bound ] | ? ? ? ? ? ? ? /flex_rigid_bound ]
-        | x [ [ ? ? ? ? ? ? /flex_rigid_bound | y ? ? ? ? ? ] | ? ? ? ? ? ? ? // ] ]
-      | n ? ? [ [ ? ? ? ? ? ? /flex_rigid_bound | ? ? ? ? ? ? // ] | m ? ? ? ? ? ? ] ] /=; eauto.
-    - by case: (x == y) => // -[ <- ].
-    - case: (n == m) => //. exact: unify_seq_bound.
+      [ ? [ ? ? ? ? ? ? /flex_flex_labels | ? ? ? ? ? ? ? /flex_rigid_labels ]
+      | n ? ? [ ? ? ? ? ? ? /flex_rigid_labels | m ? ? ? ? HT1 HT2 ] ] /=; eauto.
+    case: (n == m) => //.
+    apply: unify_seq_labels => // ? Hin; [ apply /HT1 | apply /HT2 ]; by rewrite inE Hin orbT.
   Qed.
 End UnifyInner.
 
@@ -540,21 +520,21 @@ Proof.
       exact: (leq_trans Hlt).
 Qed.
 
-Lemma tree_unify_outer_bound L :
+Lemma tree_unify_outer_labels L :
   forall n t1 t2 s s',
-  bound_subst_seq L s ->
-  {subset tree_bv t1 <= L} ->
-  {subset tree_bv t2 <= L} ->
+  labels_subst_seq L s ->
+  {subset tree_labels t1 <= L} ->
+  {subset tree_labels t2 <= L} ->
   tree_unify_outer n t1 t2 s = Some s' ->
-  bound_subst_seq L s'.
+  labels_subst_seq L s'.
 Proof.
   elim => /= [ t1 t2 ? ? | ? ? ].
   - by case: (t1 == t2) => // ? ? ? [ <- ].
-  - exact /tree_unify_inner_bound.
+  - exact /tree_unify_inner_labels.
 Qed.
 
 Definition tree_unify t1 t2 :=
-  omap (fun s => tree_subst_seq^~s \o (fun x => tree_fvar x))
+  omap (fun s => tree_subst_seq^~s \o tree_fvar)
     (tree_unify_outer (size (tree_fv t1 ++ tree_fv t2)) t1 t2 [::]).
 
 Lemma valid_subst_seq_fv : forall s L,
@@ -593,7 +573,7 @@ Proof.
   - exact: undup_uniq.
   - by rewrite mem_undup mem_cat => ->.
   - rewrite mem_undup mem_cat => ->. exact: orbT.
-  - exists (tree_subst_seq^~sd \o (fun x => tree_fvar x)).
+  - exists (tree_subst_seq^~sd \o tree_fvar).
     split => //; split => [ | ? ? /(valid_subst_seq_fv _ _ (undup_uniq _) Hvalid) /= /orP [ ] ].
     + exists s0 => ?. by rewrite Hgen tree_subst_seq_tree_subst.
     + rewrite inE => /eqP; eauto.
@@ -615,20 +595,20 @@ Proof.
   by move: (tree_unify_sound _ _ _ Hunify) (Hunify) => /tree_unify_complete_aux [ ? [ -> [ ] ] ] _ ? [ <- ].
 Qed.
 
-Theorem tree_bv_unify t1 t2 s :
+Theorem tree_labels_unify t1 t2 s :
   tree_unify t1 t2 = Some s ->
-  forall x y, y \in tree_bv (s x) -> y \in tree_bv t1 \/ y \in tree_bv t2.
+  forall x n, n \in tree_labels (s x) -> n \in tree_labels t1 \/ n \in tree_labels t2.
 Proof.
   rewrite /tree_unify.
-  have H : forall s L, bound_subst_seq L s -> forall x t, { subset tree_bv t <= L } -> x \in tree_bv (tree_subst_seq t s) -> x \in L.
+  have H : forall s L, labels_subst_seq L s -> forall n t, { subset tree_labels t <= L } -> n \in tree_labels (tree_subst_seq t s) -> n \in L.
   { elim => [ ? ? ? ? | [ y ? ] ? IH ? /= [ HT0 ? ] ? ? HT  ].
     - apply.
-    - apply /IH => // ? /tree_bv_subst_elim [ /HT | [ x ] ] //=.
+    - apply /IH => // ? /tree_labels_subst_elim [ /HT | [ x ] ] //=.
       by case: (x == y) => // /HT0. }
-  case Hunify: (tree_unify_outer _ t1 t2 [::]) => [ ? | ] // [ <- ] ? x Hbv.
-  have : x \in tree_bv t1 ++ tree_bv t2.
-  { apply: H Hbv => //.
-    apply: tree_unify_outer_bound Hunify => // ?; rewrite mem_cat => -> //.
+  case Hunify: (tree_unify_outer _ t1 t2 [::]) => [ ? | ] // [ <- ] ? n Hlabel.
+  have : n \in tree_labels t1 ++ tree_labels t2.
+  { apply: H Hlabel => //.
+    apply: tree_unify_outer_labels Hunify => // ?; rewrite mem_cat => -> //.
     by rewrite orbT. }
   rewrite mem_cat => /orP [ ? | ? ]; eauto.
 Qed.
