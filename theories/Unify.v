@@ -180,6 +180,24 @@ Definition unify_seq (f : tree -> tree -> seq (nat * tree) -> option (seq (nat *
     | _, _ => None
     end.
 
+Fixpoint valid_subst_seq L s : Prop :=
+  if s is (x, t) :: s
+  then (x \in L) && (x \notin tree_fv t) /\ {subset tree_fv t <= L} /\ valid_subst_seq (rem x L) s
+  else True.
+
+(* The result r of a unification step from s extends s by some sd that keeps
+   it valid for L, and the unifier s' factors through sd. *)
+Definition mgu_ext L s s' r :=
+  exists sd, valid_subst_seq L (s ++ sd) /\ r = Some (s ++ sd) /\
+  exists s0, forall t, tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+
+(* f is complete on t1 and t2 for the variables L. *)
+Definition unify_complete_at L f t1 t2 :=
+  forall s s', uniq L -> valid_subst_seq L s ->
+  {subset tree_fv t1 <= L} -> {subset tree_fv t2 <= L} ->
+  tree_subst s' (tree_subst_seq t1 s) = tree_subst s' (tree_subst_seq t2 s) ->
+  mgu_ext L s s' (f t1 t2 s).
+
 Section UnifyInner.
   Variable unify : tree -> tree -> seq (nat * tree) -> option (seq (nat * tree)).
 
@@ -276,27 +294,9 @@ Section UnifyInner.
     rewrite !tree_subst_seq_node Hmap. eauto.
   Qed.
 
-  Fixpoint valid_subst_seq L s : Prop :=
-    if s is (x, t) :: s
-    then (x \in L) && (x \notin tree_fv t) /\ {subset tree_fv t <= L} /\ valid_subst_seq (rem x L) s
-    else True.
-
   Variable L : seq nat.
   Variable tree_unify_complete :
-    forall L',
-    size L' < size L ->
-    forall s s' t1 t2,
-    uniq L' ->
-    valid_subst_seq L' s ->
-    {subset tree_fv t1 <= L'} ->
-    {subset tree_fv t2 <= L'} ->
-    tree_subst s' (tree_subst_seq t1 s)
-    = tree_subst s' (tree_subst_seq t2 s) ->
-    exists sd,
-    valid_subst_seq L' (s ++ sd) /\
-    unify t1 t2 s = Some (s ++ sd) /\
-    exists s0, forall t,
-    tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+    forall L', size L' < size L -> forall t1 t2, unify_complete_at L' unify t1 t2.
 
   Lemma flex_rigid_complete x t2 : forall s s',
     uniq L ->
@@ -306,13 +306,9 @@ Section UnifyInner.
     tree_subst s' (tree_subst_seq (tree_fvar x) s)
     = tree_subst s' (tree_subst_seq t2 s) ->
     t2 <> tree_fvar x ->
-    exists sd,
-    valid_subst_seq L (s ++ sd) /\
-    flex_rigid x t2 s = Some (s ++ sd) /\
-    exists s0, forall t,
-    tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+    mgu_ext L s s' (flex_rigid x t2 s).
   Proof.
-    move => [ | [ z ? ] ? ] /= s' Huniq =>
+    rewrite /mgu_ext => - [ | [ z ? ] ? ] /= s' Huniq =>
       [ ? | [ /andP [ Hz Hoccur ] [ HT Hvalid ] ] ] Hx HT2 Hunifies => [ | ? ].
     - case Hoccur : (x \in tree_fv t2).
       { by rewrite (unifies_occur _ _ _ Hunifies Hoccur). }
@@ -349,11 +345,7 @@ Section UnifyInner.
     y \in L ->
     tree_subst s' (tree_subst_seq (tree_fvar x) s)
     = tree_subst s' (tree_subst_seq (tree_fvar y) s) ->
-    exists sd,
-    valid_subst_seq L (s ++ sd) /\
-    flex_flex x y s = Some (s ++ sd) /\
-    exists s0, forall t,
-    tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+    mgu_ext L s s' (flex_flex x y s).
   Proof.
     move => ? ? ? ? ?.
     move: (flex_rigid_complete x (tree_fvar y) s s').
@@ -365,17 +357,7 @@ Section UnifyInner.
   Qed.
 
   Lemma unify_seq_complete f : forall ts,
-    foldr (fun t => and (forall u s s',
-      uniq L ->
-      valid_subst_seq L s ->
-      { subset tree_fv t <= L } ->
-      { subset tree_fv u <= L } ->
-      tree_subst s' (tree_subst_seq t s) = tree_subst s' (tree_subst_seq u s) ->
-      exists sd,
-      valid_subst_seq L (s ++ sd) /\
-      f t u s = Some (s ++ sd) /\
-      exists s0, forall t,
-      tree_subst s' t = tree_subst s0 (tree_subst_seq t sd))) True ts ->
+    foldr (fun t => and (forall u, unify_complete_at L f t u)) True ts ->
     forall us s s',
     uniq L ->
     valid_subst_seq L s ->
@@ -383,11 +365,7 @@ Section UnifyInner.
     { subset flatten (map tree_fv us) <= L } ->
     map (tree_subst s') (map (tree_subst_seq^~ s) ts)
     = map (tree_subst s') (map (tree_subst_seq^~ s) us) ->
-    exists sd,
-    valid_subst_seq L (s ++ sd) /\
-    unify_seq f ts us s = Some (s ++ sd) /\
-    exists s0, forall t,
-    tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+    mgu_ext L s s' (unify_seq f ts us s).
   Proof.
     elim => [ _ | ? ? IH [ Hf /IH {}IH ] ] [ | u us ] //= s s' ? ? => [ _ _ _ | HT1 HT2 [ ? ? ] ].
     - exists [::]. rewrite cats0. eauto.
@@ -404,20 +382,9 @@ Section UnifyInner.
       by rewrite Hgen Hgen' tree_subst_seq_cat.
   Qed.
 
-  Theorem tree_unify_inner_complete :
-    forall t1 t2 s s',
-    uniq L ->
-    valid_subst_seq L s ->
-    { subset tree_fv t1 <= L } ->
-    { subset tree_fv t2 <= L } ->
-    tree_subst s' (tree_subst_seq t1 s) = tree_subst s' (tree_subst_seq t2 s) ->
-    exists sd,
-    valid_subst_seq L (s ++ sd) /\
-    tree_unify_inner t1 t2 s = Some (s ++ sd) /\
-    exists s0, forall t,
-    tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+  Theorem tree_unify_inner_complete t1 t2 : unify_complete_at L tree_unify_inner t1 t2.
   Proof.
-    elim/GenTree.tree_ind => [ ? | ? ? ? ] [ ? | ? ? ] /= ? ? ? ? HT1 HT2 Hunifies.
+    elim/GenTree.tree_ind: t1 t2 => [ ? | ? ? ? ] [ ? | ? ? ] ? ? ? ? HT1 HT2 Hunifies /=.
     - apply /flex_flex_complete => //; [ apply /HT1 | apply /HT2 ]; by rewrite inE.
     - apply /flex_rigid_complete => //. apply /HT1. by rewrite inE.
     - apply /flex_rigid_complete => //. apply /HT2. by rewrite inE.
@@ -441,26 +408,15 @@ Proof.
   case: (@eqP _ t1 t2) => // -> [ <- ]. exists [::] => //. by rewrite cats0.
 Qed.
 
-Lemma tree_unify_outer_complete :
-  forall L n s s' t1 t2,
-  size L <= n ->
-  uniq L ->
-  valid_subst_seq L s ->
-  { subset tree_fv t1 <= L } ->
-  { subset tree_fv t2 <= L } ->
-  tree_subst s' (tree_subst_seq t1 s) = tree_subst s' (tree_subst_seq t2 s) ->
-  exists sd,
-  valid_subst_seq L (s ++ sd) /\
-  tree_unify_outer n t1 t2 s = Some (s ++ sd) /\
-  exists s0, forall t,
-  tree_subst s' t = tree_subst s0 (tree_subst_seq t sd).
+Lemma tree_unify_outer_complete L n t1 t2 :
+  size L <= n -> unify_complete_at L (tree_unify_outer n) t1 t2.
 Proof.
-  move => L n. elim: n L => [ | ? IH ] ? ? ? t1 t2 Hleq ? ? HT1 HT2 Hunifies /=.
+  elim: n L t1 t2 => [ | ? IH ] ? t1 t2 Hleq => [ ? ? ? ? HT1 HT2 Hunifies /= | ].
   - rewrite (_ : t1 == t2).
     { exists [::]. rewrite cats0 /=. eauto. }
     move: leqn0 Hleq HT1 HT2 Hunifies => -> /eqP /size0nil -> HT1 HT2.
     by rewrite !tree_subst_seq_tree_subst !tree_subst_comp !tree_subst_fvar_eq => [ -> | ? /HT2 | ? /HT1 ].
-  - apply /tree_unify_inner_complete => // ? Hlt ? ? ? ?.
+  - apply /tree_unify_inner_complete => ? Hlt ? ?.
     apply /IH. rewrite -ltnS. exact: (leq_trans Hlt).
 Qed.
 
@@ -498,9 +454,8 @@ Lemma tree_unify_complete_aux t1 t2 s :
   (forall x y, x \in tree_fv (s' y) -> x = y \/ x \in tree_fv t1 \/ x \in tree_fv t2).
 Proof.
   rewrite /tree_unify => ?.
-  case: (tree_unify_outer_complete (undup (tree_fv t1 ++ tree_fv t2)) (size (tree_fv t1 ++ tree_fv t2)) [::] s t1 t2)
-    => //= [ | | ? | ? | sd [ Hvalid [ -> [ s0 Hgen ] ] ] ].
-  - by rewrite size_undup.
+  case: (tree_unify_outer_complete (undup (tree_fv t1 ++ tree_fv t2)) _ t1 t2 (size_undup _) [::] s)
+    => //= [ | ? | ? | sd [ Hvalid [ -> [ s0 Hgen ] ] ] ].
   - exact: undup_uniq.
   - by rewrite mem_undup mem_cat => ->.
   - rewrite mem_undup mem_cat => ->. exact: orbT.
