@@ -1,4 +1,4 @@
 (coq.theory
   (name TypeInfer)
   (package coq-type-infer)
-  (modules Util Types Term Typing TypeSafety))
+  (modules Util Unify Types Term Typing TypeSafety))
