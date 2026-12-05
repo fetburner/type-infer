@@ -7,27 +7,18 @@ Set SsrOldRewriteGoalsOrder.
 Definition env := list typ.
 Definition store := env.
 
-Fixpoint env_fv (G : env) : seq nat :=
-  if G is T :: G then typ_fv T ++ env_fv G else [::].
-
-Fixpoint env_bv (G : env) : seq nat :=
-  if G is T :: G then typ_bv T ++ env_bv G else [::].
+Definition env_fv (G : env) := flatten (map typ_fv G).
+Definition env_bv (G : env) := flatten (map typ_bv G).
 
 Lemma env_fv_intro T x :
   x \in typ_fv T ->
   forall G, T \in G -> x \in env_fv G.
-Proof.
-  move => Hx. elim => // ? ? IH.
-  rewrite in_cons /= mem_cat => /orP [ /eqP <- | /IH -> ]; by rewrite ?Hx ?orbT.
-Qed.
+Proof. move => ? ? ?. apply /flatten_mapP. by exists T. Qed.
 
 Lemma env_bv_intro T x :
   x \in typ_bv T ->
   forall G, T \in G -> x \in env_bv G.
-Proof.
-  move => Hx. elim => // ? ? IH.
-  rewrite in_cons /= mem_cat => /orP [ /eqP <- | /IH -> ]; by rewrite ?Hx ?orbT.
-Qed.
+Proof. move => ? ? ?. apply /flatten_mapP. by exists T. Qed.
 
 Definition env_subst s := map (typ_subst s).
 Definition env_open s := map (typ_open s).
@@ -96,8 +87,8 @@ Lemma env_fv_subst_elim s x : forall G,
   x \in env_fv (env_subst s G) ->
   exists2 y, x \in typ_fv (s y) & y \in env_fv G.
 Proof.
-  elim => //= ? ? IH /mem_catP [ /typ_fv_subst_elim | /IH ] [ y ? Hin ];
-  exists y; by rewrite // mem_cat Hin ?orbT.
+  move => ? /flatten_mapP [ ? /mapP [ T ? -> ] /typ_fv_subst_elim [ y ? ? ] ].
+  exists y => //. exact: (env_fv_intro T).
 Qed.
 
 Lemma env_fv_subst_intro s x y : forall G,
@@ -105,17 +96,16 @@ Lemma env_fv_subst_intro s x y : forall G,
   x \in typ_fv (s y) ->
   x \in env_fv (env_subst s G).
 Proof.
-  elim => //= ? ? IH /mem_catP [ ] Hin => [ /(typ_fv_subst_intro _ _ _ _ Hin) | /(IH Hin) ];
-  rewrite mem_cat => -> //.
-  by rewrite orbT.
+  move => ? /flatten_mapP [ T ? Hy ] ?.
+  apply: (env_fv_intro (typ_subst s T)); [ exact: (typ_fv_subst_intro _ _ _ _ Hy) | exact: map_f ].
 Qed.
 
 Lemma env_bv_open s x : forall G,
   x \in env_bv (env_open s G) ->
   exists2 y, x \in typ_bv (s y) & y \in env_bv G.
 Proof.
-  elim => //= ? ? IH /mem_catP [ /typ_bv_open_elim | /IH ] [ y ? Hin ];
-  exists y; by rewrite // mem_cat Hin ?orbT.
+  move => ? /flatten_mapP [ ? /mapP [ T ? -> ] /typ_bv_open_elim [ y ? ? ] ].
+  exists y => //. exact: (env_bv_intro T).
 Qed.
 
 
