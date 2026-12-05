@@ -103,6 +103,16 @@ Inductive typed M : env -> trm -> typ -> Prop :=
       typed M G t1 T1 ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2.
+Arguments typed_unit {M G}.
+Arguments typed_var {M G x s T}.
+Arguments typed_loc {M G l T}.
+Arguments typed_abs {M G t T1 T2}.
+Arguments typed_app {M G t1 t2 T1 T2}.
+Arguments typed_ref {M G t T}.
+Arguments typed_deref {M G t T}.
+Arguments typed_update {M G t1 t2 T}.
+Arguments typed_let_poly {M L G t1 t2 T1 T2}.
+Arguments typed_let_mono {M G t1 t2 T1 T2}.
 Hint Constructors typed : core.
 
 Lemma typed_closed {M G t T} :
@@ -252,7 +262,7 @@ Proof.
       apply /negbTE /negP => /hasP [ ? ].
       by rewrite Hclosed.
     + exact /IHt.
-  - apply /(typed_let_poly _ (env_fv M ++ env_fv G ++ typ_fv T1 ++ L)) => [ // | ? Hs' | ]; [ | exact /IHt2 ].
+  - apply /(typed_let_poly (L := env_fv M ++ env_fv G ++ typ_fv T1 ++ L)) => [ // | ? Hs' | ]; [ | exact /IHt2 ].
     rewrite -(typ_subst_ext (fun x => if (x \notin env_fv M) && (x \notin env_fv G) && (x \notin typ_fv T1) then typ_fvar x else s0 x)) => [ | ? -> /= ].
     + rewrite typ_open_subst_distr => [ | x ? ? ].
       { rewrite -(typ_subst_ext (fun x => if (x \notin env_fv M) && (x \notin env_fv G) && (x \notin typ_fv T1) then typ_fvar x else s0 x)) => [ | /= ? /typ_fv_open_elim [ -> /= | [ x [ ] ] ] ].
