@@ -12,26 +12,10 @@ Inductive typ : Set :=
   | typ_ref (T : typ)
   | typ_arrow (T1 T2 : typ).
 
-Fixpoint typ_eqb T1 T2 :=
-  match T1, T2 with
-  | typ_unit, typ_unit => true
-  | typ_fvar x, typ_fvar y => x == y
-  | typ_bvar x, typ_bvar y => x == y
-  | typ_ref T1, typ_ref T2 => typ_eqb T1 T2
-  | typ_arrow T11 T12, typ_arrow T21 T22 => typ_eqb T11 T21 && typ_eqb T12 T22
-  | _, _ => false
-  end.
+Scheme Equality for typ.
 
-Lemma typ_eqP : Equality.axiom typ_eqb.
-Proof.
-  elim => [ | ? | ? | ? IH | ? IH1 ? IH2 ] [ | ? | ? | T2 | ? ? ] /=;
-  try by [ left | right ].
-  - by apply: (iffP eqP) => [ -> | [ ] ].
-  - by apply: (iffP eqP) => [ -> | [ ] ].
-  - by apply: (iffP (IH T2)) => [ -> | [ ] ].
-  - apply: (iffP andP) => [ [ /IH1 -> /IH2 -> ] // | [ <- <- ] ].
-    by split; [ apply /IH1 | apply /IH2 ].
-Qed.
+Lemma typ_eqP : Equality.axiom typ_beq.
+Proof. move => ? ?. apply: (iffP idP); [ exact: internal_typ_dec_bl | exact: internal_typ_dec_lb ]. Qed.
 
 HB.instance Definition _ := hasDecEq.Build typ typ_eqP.
 
