@@ -212,24 +212,40 @@ Proof.
     apply /Hfresh; by rewrite mem_cat Hin ?orbT.
 Qed.
 
-(* Unification is proved once on trees (Unify.v): type constructors are node
-   labels 0 to 2, and the bound variable n is the constant labelled n.+3. *)
+(* Unification is proved once on trees (Unify.v). A node label codes a symbol
+   in nat + nat: inl n is the bound variable n and inr k the k-th type
+   constructor, so a new constructor leaves the other codes unchanged. *)
+Definition typ_label (s : nat + nat) :=
+  match s with inl n => n.*2 | inr k => k.*2.+1 end.
+Arguments typ_label : simpl never.
+
+Definition typ_symbol n : nat + nat := if odd n then inr n./2 else inl n./2.
+
+Lemma typ_labelK : cancel typ_label typ_symbol.
+Proof. by case => ?; rewrite /typ_symbol /typ_label /= ?odd_double ?doubleK ?uphalf_double. Qed.
+
+Lemma typ_symbolK : cancel typ_symbol typ_label.
+Proof. move => n. rewrite /typ_symbol -[n in RHS]odd_double_half. by case: (odd n). Qed.
+
+Lemma typ_label_eq s1 s2 : (typ_label s1 == typ_label s2) = (s1 == s2).
+Proof. apply: inj_eq. exact: can_inj typ_labelK. Qed.
+
 Fixpoint tree_of_typ T : tree :=
   match T with
-  | typ_unit => tree_node 0 [::]
+  | typ_unit => tree_node (typ_label (inr 0)) [::]
   | typ_fvar x => tree_fvar x
-  | typ_bvar n => tree_node n.+3 [::]
-  | typ_ref T => tree_node 1 [:: tree_of_typ T]
-  | typ_arrow T1 T2 => tree_node 2 [:: tree_of_typ T1; tree_of_typ T2]
+  | typ_bvar n => tree_node (typ_label (inl n)) [::]
+  | typ_ref T => tree_node (typ_label (inr 1)) [:: tree_of_typ T]
+  | typ_arrow T1 T2 => tree_node (typ_label (inr 2)) [:: tree_of_typ T1; tree_of_typ T2]
   end.
 
-(* The type constructor labelled n applied to Ts; ill-formed nodes become typ_unit,
+(* The symbol coded by n applied to Ts; ill-formed nodes become typ_unit,
    so that typ_of_tree commutes with every substitution. *)
 Definition typ_of_node n Ts :=
-  match n, Ts with
-  | 1, [:: T] => typ_ref T
-  | 2, [:: T1; T2] => typ_arrow T1 T2
-  | n.+3, [::] => typ_bvar n
+  match typ_symbol n, Ts with
+  | inl n, [::] => typ_bvar n
+  | inr 1, [:: T] => typ_ref T
+  | inr 2, [:: T1; T2] => typ_arrow T1 T2
   | _, _ => typ_unit
   end.
 
@@ -241,17 +257,24 @@ Fixpoint typ_of_tree (t : tree) : typ :=
 
 Lemma typ_subst_typ_of_node s n Ts :
   typ_subst s (typ_of_node n Ts) = typ_of_node n (map (typ_subst s) Ts).
-Proof. by case: n Ts => [ | [ | [ | ? ] ] ] [ | ? [ | ? [ | ? ? ] ] ]. Qed.
+Proof. by rewrite /typ_of_node; case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ]. Qed.
 
 Lemma typ_fv_typ_of_node n Ts : {subset typ_fv (typ_of_node n Ts) <= flatten (map typ_fv Ts)}.
-Proof. by case: n Ts => [ | [ | [ | ? ] ] ] [ | ? [ | ? [ | ? ? ] ] ] //= ?; rewrite ?cats0. Qed.
+Proof.
+  rewrite /typ_of_node.
+  by case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ] //= ?; rewrite ?cats0.
+Qed.
 
 Lemma typ_bv_typ_of_node n Ts x :
-  x \in typ_bv (typ_of_node n Ts) -> (x.+3 == n) || (x \in flatten (map typ_bv Ts)).
-Proof. by case: n Ts => [ | [ | [ | ? ] ] ] [ | ? [ | ? [ | ? ? ] ] ] //=; rewrite ?inE ?cats0 ?orbT. Qed.
+  x \in typ_bv (typ_of_node n Ts) -> (typ_label (inl x) == n) || (x \in flatten (map typ_bv Ts)).
+Proof.
+  rewrite /typ_of_node. move: (typ_symbolK n).
+  case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ] //= <-;
+  by rewrite ?inE ?cats0 ?typ_label_eq /= ?orbF.
+Qed.
 
 Lemma tree_of_typK : cancel tree_of_typ typ_of_tree.
-Proof. by elim => //= [ ? -> | ? -> ? -> ]. Qed.
+Proof. by elim => //= [ ? | ? -> | ? -> ? -> ]; rewrite /typ_of_node typ_labelK. Qed.
 
 Lemma tree_of_typ_subst s T :
   tree_of_typ (typ_subst s T) = tree_subst (tree_of_typ \o s) (tree_of_typ T).
@@ -268,8 +291,12 @@ Qed.
 Lemma tree_fv_tree_of_typ T : tree_fv (tree_of_typ T) = typ_fv T.
 Proof. by elim: T => //= [ ? -> | ? -> ? -> ]; rewrite ?cats0. Qed.
 
-Lemma tree_labels_tree_of_typ T x : (x.+3 \in tree_labels (tree_of_typ T)) = (x \in typ_bv T).
-Proof. by elim: T => //= [ ? IHT | ? IHT1 ? IHT2 ]; rewrite !inE ?cats0 ?mem_cat ?IHT ?IHT1 ?IHT2. Qed.
+Lemma tree_labels_tree_of_typ T x :
+  (typ_label (inl x) \in tree_labels (tree_of_typ T)) = (x \in typ_bv T).
+Proof.
+  by elim: T => //= [ | ? | ? IHT | ? IHT1 ? IHT2 ];
+  rewrite !inE ?cats0 ?mem_cat ?IHT ?IHT1 ?IHT2 typ_label_eq.
+Qed.
 
 Lemma typ_fv_typ_of_tree t : {subset typ_fv (typ_of_tree t) <= tree_fv t}.
 Proof.
@@ -278,7 +305,7 @@ Proof.
   by rewrite !mem_cat => /orP [ /IHt | /IHts ] ->; rewrite ?orbT.
 Qed.
 
-Lemma typ_bv_typ_of_tree t x : x \in typ_bv (typ_of_tree t) -> x.+3 \in tree_labels t.
+Lemma typ_bv_typ_of_tree t x : x \in typ_bv (typ_of_tree t) -> typ_label (inl x) \in tree_labels t.
 Proof.
   elim/GenTree.tree_ind: t => // ? ts IH /typ_bv_typ_of_node /=.
   rewrite inE => /orP [ -> // | Hin ]. apply /orP /or_intror. move: Hin.
