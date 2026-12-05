@@ -253,12 +253,6 @@ Lemma typ_subst_typ_of_node s n Ts :
   typ_subst s (typ_of_node n Ts) = typ_of_node n (map (typ_subst s) Ts).
 Proof. by rewrite /typ_of_node; case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ]. Qed.
 
-Lemma typ_fv_typ_of_node n Ts : {subset typ_fv (typ_of_node n Ts) <= flatten (map typ_fv Ts)}.
-Proof.
-  rewrite /typ_of_node.
-  by case: (typ_symbol n) Ts => [ ? | [ | [ | [ | ? ] ] ] ] [ | ? [ | ? [ | ? ? ] ] ] //= ?; rewrite ?cats0.
-Qed.
-
 Lemma tree_of_typK : cancel tree_of_typ typ_of_tree.
 Proof. by elim => //= [ ? | ? -> | ? -> ? -> ]; rewrite /typ_of_node typ_labelK. Qed.
 
@@ -277,11 +271,14 @@ Qed.
 Lemma tree_fv_tree_of_typ T : tree_fv (tree_of_typ T) = typ_fv T.
 Proof. by elim: T => //= [ ? -> | ? -> ? -> ]; rewrite ?cats0. Qed.
 
+(* Renaming a variable x absent from t leaves t, and so typ_of_tree t, unchanged. *)
 Lemma typ_fv_typ_of_tree t : {subset typ_fv (typ_of_tree t) <= tree_fv t}.
 Proof.
-  elim/GenTree.tree_ind: t => [ [ ] ? ? // | ? ts IH ? /typ_fv_typ_of_node ].
-  elim: ts IH => //= ? ? IHts [ IHt /IHts {}IHts ].
-  by rewrite !mem_cat => /orP [ /IHt | /IHts ] ->; rewrite ?orbT.
+  move => x. apply: contraLR => Hx.
+  rewrite -(tree_subst_single_notin (tree_fvar x.+1) _ _ Hx) typ_of_tree_subst typ_fv_subst.
+  apply /hasPn => y _ /=. case: (@eqP _ y x) => /= [ _ | Hyx ]; rewrite inE.
+  - by rewrite ltn_eqF.
+  - apply /eqP => ?. by case: Hyx.
 Qed.
 
 Definition typ_unify T1 T2 :=
