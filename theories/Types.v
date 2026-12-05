@@ -216,8 +216,8 @@ Qed.
    are its head symbols other than variables, pickled into nat. *)
 Inductive typ_sym := sym_unit | sym_ref | sym_arrow | sym_bvar (n : nat).
 
-(* A bijection with nat, linear so that labels stay small; bound variables
-   come last, so a new symbol only shifts their code. *)
+(* A bijection with nat, linear so that labels stay small; sym_bvar, the only
+   symbol with an argument, comes last, so a new symbol only shifts its code. *)
 Definition sym_code s :=
   match s with sym_unit => 0 | sym_ref => 1 | sym_arrow => 2 | sym_bvar n => n.+3 end.
 Definition sym_decode n :=
@@ -311,24 +311,4 @@ Proof.
   move: Hunify. rewrite /typ_unify.
   case Hunify: tree_unify => [ ? | ] // [ <- ] ? ? /typ_fv_typ_of_tree /(tree_fv_unify _ _ _ Hunify).
   by rewrite !tree_fv_tree_of_typ.
-Qed.
-
-Theorem typ_bv_unify T1 T2 s :
-  typ_unify T1 T2 = Some s ->
-  forall x y, y \in typ_bv (s x) -> y \in typ_bv T1 \/ y \in typ_bv T2.
-Proof.
-  (* Renaming the bound variable y in s gives another unifier, which factors
-     through s, but substitutions never remove bound variables. *)
-  move => Hunify x y Hy. apply /orP /negPn /negP => /norP [ HT1 HT2 ].
-  pose r n := typ_bvar (if n == y then y.+1 else n).
-  have Hr T : y \notin typ_bv T -> typ_open r (typ_subst s T) = typ_subst (typ_open r \o s) T.
-  { move => HT. rewrite typ_open_subst_distr ?typ_open_bvar_eq // => n.
-    rewrite /r. case: eqP => // -> /(negP HT) []. }
-  have /typ_unify_complete [ ? [ ] ] :
-    typ_subst (typ_open r \o s) T1 = typ_subst (typ_open r \o s) T2.
-  { by rewrite -!Hr // (typ_unify_sound _ _ _ Hunify). }
-  rewrite Hunify => - [ <- ] [ ? /(_ (typ_fvar x)) /= Heq ].
-  have : y \in typ_bv (typ_open r (s x)) by rewrite Heq typ_bv_subst Hy.
-  rewrite typ_bv_open => /hasP [ n _ ]. rewrite /r /= inE.
-  case: (@eqP _ n y) => [ _ | Hn /eqP ? ]; [ by rewrite ltn_eqF | by case: Hn ].
 Qed.
