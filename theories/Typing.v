@@ -64,55 +64,45 @@ Qed.
 
 
 Inductive typed M : env -> trm -> typ -> Prop :=
-  | typed_unit G :
+  | typed_unit {G} :
       typed M G trm_unit typ_unit
-  | typed_var G x s T :
+  | typed_var {G x s T} :
       (forall d, nth d G x = T) ->
       (forall x, typ_bv (s x) =i pred0) ->
       typed M G (trm_var x) (typ_open s T)
-  | typed_loc G l T :
+  | typed_loc {G l T} :
       typ_bv T =i pred0 ->
       (forall d, nth d M l = T) ->
       typed M G (trm_loc l) (typ_ref T)
-  | typed_abs G t T1 T2 :
+  | typed_abs {G t T1 T2} :
       typ_bv T1 =i pred0 ->
       typed M (T1 :: G) t T2 ->
       typed M G (trm_abs t) (typ_arrow T1 T2)
-  | typed_app G t1 t2 T1 T2 :
+  | typed_app {G t1 t2 T1 T2} :
       typed M G t1 (typ_arrow T1 T2) ->
       typed M G t2 T1 ->
       typed M G (trm_app t1 t2) T2
-  | typed_ref G t T :
+  | typed_ref {G t T} :
       typed M G t T ->
       typed M G (trm_ref t) (typ_ref T)
-  | typed_deref G t T :
+  | typed_deref {G t T} :
       typed M G t (typ_ref T) ->
       typed M G (trm_deref t) T
-  | typed_update G t1 t2 T :
+  | typed_update {G t1 t2 T} :
       typed M G t1 (typ_ref T) ->
       typed M G t2 T ->
       typed M G (trm_update t1 t2) typ_unit
-  | typed_let_poly (L : seq nat) G t1 t2 T1 T2 :
+  | typed_let_poly {L : seq nat} {G t1 t2 T1 T2} :
       value t1 ->
       (forall s,
         (forall x, exists2 y, s x = typ_fvar y & y \notin L) ->
         typed M G t1 (typ_open s T1)) ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2
-  | typed_let_mono G t1 t2 T1 T2 :
+  | typed_let_mono {G t1 t2 T1 T2} :
       typed M G t1 T1 ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2.
-Arguments typed_unit {M G}.
-Arguments typed_var {M G x s T}.
-Arguments typed_loc {M G l T}.
-Arguments typed_abs {M G t T1 T2}.
-Arguments typed_app {M G t1 t2 T1 T2}.
-Arguments typed_ref {M G t T}.
-Arguments typed_deref {M G t T}.
-Arguments typed_update {M G t1 t2 T}.
-Arguments typed_let_poly {M L G t1 t2 T1 T2}.
-Arguments typed_let_mono {M G t1 t2 T1 T2}.
 Hint Constructors typed : core.
 
 Lemma typed_closed {M G t T} :
@@ -262,7 +252,7 @@ Proof.
       apply /negbTE /negP => /hasP [ ? ].
       by rewrite Hclosed.
     + exact /IHt.
-  - apply /(typed_let_poly (L := env_fv M ++ env_fv G ++ typ_fv T1 ++ L)) => [ // | ? Hs' | ]; [ | exact /IHt2 ].
+  - apply /(typed_let_poly _ (L := env_fv M ++ env_fv G ++ typ_fv T1 ++ L)) => [ // | ? Hs' | ]; [ | exact /IHt2 ].
     rewrite -(typ_subst_ext (fun x => if (x \notin env_fv M) && (x \notin env_fv G) && (x \notin typ_fv T1) then typ_fvar x else s0 x)) => [ | ? -> /= ].
     + rewrite typ_open_subst_distr => [ | x ? ? ].
       { rewrite -(typ_subst_ext (fun x => if (x \notin env_fv M) && (x \notin env_fv G) && (x \notin typ_fv T1) then typ_fvar x else s0 x)) => [ | /= ? /typ_fv_open_elim [ -> /= | [ x [ ] ] ] ].

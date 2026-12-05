@@ -135,7 +135,7 @@ Proof.
         by rewrite mem_cat => ->. }
     split => [ | ? ? ].
     + rewrite -!env_subst_comp.
-      apply /(typed_app (T1 := typ_subst s3 T2)).
+      apply /(typed_app _ (T1 := typ_subst s3 T2)).
       * move: (typ_unify_sound Hunify) => /= <-.
         apply /(typed_subst_typ [::]); eauto.
       * apply /(typed_subst_typ [::]); eauto.
@@ -172,7 +172,7 @@ Proof.
       - by rewrite (typed_closed Htyped2). }
     split => [ | ? ? ].
     + rewrite -!env_subst_comp.
-      apply /(typed_update (T := typ_subst s3 T2));
+      apply /(typed_update _ (T := typ_subst s3 T2));
       [ move: (typ_unify_sound Hunify) => /= <- | ];
       exact /(typed_subst_typ [::]).
     + rewrite typ_bv_subst Hs1bv.
@@ -188,7 +188,7 @@ Proof.
       move: Htyped2. case Hvalue : (value t1) => /= ?; last first.
       { apply /typed_let_mono; eauto.
         exact /(typed_subst_typ [::]). }
-      (apply /(typed_let_poly (L := env_fv (env_subst s1 G))); eauto) => s Hs.
+      (apply /(typed_let_poly _ (L := env_fv (env_subst s1 G))); eauto) => s Hs.
       rewrite typ_subst_comp typ_open_subst_distr => [ | ? ].
       { rewrite typ_open_bvar_eq => [ | ? ].
         - rewrite (env_subst_ext s2 (typ_open s \o (typ_subst s2 \o (fun x => if x \in env_fv (env_subst s1 G) then typ_fvar x else typ_bvar x)))) => [ | ? /= -> /= ].
