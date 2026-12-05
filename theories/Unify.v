@@ -179,7 +179,7 @@ Section UnifyInner.
     - case: ifP => // Hin [ <- ] /=.
       rewrite eqxx tree_subst_single_notin ?Hin; eauto.
     - case Heq: (unify _ _ s) => [ ? | ] // [ <- ] /=.
-      move: (tree_unify_sound _ _ _ _ Heq) => [ ? -> -> ]. eauto.
+      move: Heq => /tree_unify_sound [ ? -> -> ]. eauto.
   Qed.
 
   Lemma unify_seq_sound f : forall ts,
@@ -209,6 +209,7 @@ Section UnifyInner.
   Variable L : seq nat.
   Variable tree_unify_complete :
     forall L', size L' < size L -> forall t1 t2, unify_complete_at L' unify t1 t2.
+  Arguments tree_unify_complete {L'} _ {t1 t2 s s'}.
 
   Lemma unify_fvar_complete x t2 s s' :
     uniq L ->
@@ -237,7 +238,7 @@ Section UnifyInner.
         case: (@eqP _ w z) => /= [ _ | /eqP ? ].
         - case: (@eqP _ y z) => /= [ -> | ? /HT // ]. by rewrite (negbTE Hoccur).
         - rewrite inE => /eqP -> /Ht ->. by rewrite andbT. }
-      have := tree_unify_complete _ _ _ _ _ _ (rem_uniq _ Huniq) Hvalid
+      have := tree_unify_complete _ (rem_uniq _ Huniq) Hvalid
         (Hrem (tree_fvar x) _) (Hrem _ HT2) Hunifies.
       case => [ | ? | ? [ ? [ -> /= ] ] ].
       { rewrite size_rem // prednK //.
@@ -316,13 +317,13 @@ Proof.
     by rewrite orbT.
 Qed.
 
-Theorem tree_unify_sound t1 t2 s :
+Theorem tree_unify_sound {t1 t2 s} :
   tree_unify t1 t2 = Some s ->
   tree_subst s t1 = tree_subst s t2.
 Proof.
   rewrite /tree_unify.
   case Hunify: (tree_unify_outer _ t1 t2 [::]) => [ ? | ] // [ <- ].
-  move: (tree_unify_outer_sound _ _ _ _ _ Hunify) => /= [ ? [ ?  ] ].
+  move: Hunify => /tree_unify_outer_sound /= [ ? [ ? ] ].
   by rewrite !tree_subst_seq_tree_subst.
 Qed.
 
@@ -354,8 +355,8 @@ Proof.
   by exists s'.
 Qed.
 
-Theorem tree_fv_unify t1 t2 s (Hunify : tree_unify t1 t2 = Some s) :
+Theorem tree_fv_unify {t1 t2 s} (Hunify : tree_unify t1 t2 = Some s) :
   forall x y, x \in tree_fv (s y) -> x = y \/ x \in tree_fv t1 \/ x \in tree_fv t2.
 Proof.
-  by move: (tree_unify_sound _ _ _ Hunify) (Hunify) => /tree_unify_complete_aux [ ? [ -> [ ] ] ] _ ? [ <- ].
+  by move: (tree_unify_sound Hunify) (Hunify) => /tree_unify_complete_aux [ ? [ -> [ ] ] ] _ ? [ <- ].
 Qed.

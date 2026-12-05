@@ -59,53 +59,53 @@ Lemma env_fv_subst_intro s x y : forall G,
   x \in env_fv (env_subst s G).
 Proof.
   move => ? /flatten_mapP [ T ? Hy ] ?.
-  apply: (env_fv_intro (typ_subst s T)); [ exact: (typ_fv_subst_intro _ _ _ _ Hy) | exact: map_f ].
+  apply: (env_fv_intro (typ_subst s T)); [ exact: (typ_fv_subst_intro Hy) | exact: map_f ].
 Qed.
 
 
 Inductive typed M : env -> trm -> typ -> Prop :=
-  | typed_unit G :
+  | typed_unit {G} :
       typed M G trm_unit typ_unit
-  | typed_var G x s T :
+  | typed_var {G x s T} :
       (forall d, nth d G x = T) ->
       (forall x, typ_bv (s x) =i pred0) ->
       typed M G (trm_var x) (typ_open s T)
-  | typed_loc G l T :
+  | typed_loc {G l T} :
       typ_bv T =i pred0 ->
       (forall d, nth d M l = T) ->
       typed M G (trm_loc l) (typ_ref T)
-  | typed_abs G t T1 T2 :
+  | typed_abs {G t T1 T2} :
       typ_bv T1 =i pred0 ->
       typed M (T1 :: G) t T2 ->
       typed M G (trm_abs t) (typ_arrow T1 T2)
-  | typed_app G t1 t2 T1 T2 :
+  | typed_app {G t1 t2 T1 T2} :
       typed M G t1 (typ_arrow T1 T2) ->
       typed M G t2 T1 ->
       typed M G (trm_app t1 t2) T2
-  | typed_ref G t T :
+  | typed_ref {G t T} :
       typed M G t T ->
       typed M G (trm_ref t) (typ_ref T)
-  | typed_deref G t T :
+  | typed_deref {G t T} :
       typed M G t (typ_ref T) ->
       typed M G (trm_deref t) T
-  | typed_update G t1 t2 T :
+  | typed_update {G t1 t2 T} :
       typed M G t1 (typ_ref T) ->
       typed M G t2 T ->
       typed M G (trm_update t1 t2) typ_unit
-  | typed_let_poly (L : seq nat) G t1 t2 T1 T2 :
+  | typed_let_poly {L : seq nat} {G t1 t2 T1 T2} :
       value t1 ->
       (forall s,
         (forall x, exists2 y, s x = typ_fvar y & y \notin L) ->
         typed M G t1 (typ_open s T1)) ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2
-  | typed_let_mono G t1 t2 T1 T2 :
+  | typed_let_mono {G t1 t2 T1 T2} :
       typed M G t1 T1 ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2.
 Hint Constructors typed : core.
 
-Lemma typed_closed M G t T :
+Lemma typed_closed {M G t T} :
   typed M G t T ->
   typ_bv T =i pred0.
 Proof.
@@ -158,7 +158,7 @@ Proof.
   - case: (value t1); last by exists T1.
     exists [::], T1. split => // ? _.
     rewrite typ_open_bvar_eq => // ?.
-    by rewrite (typed_closed _ _ _ _ Ht1).
+    by rewrite (typed_closed Ht1).
 Qed.
 
 Lemma typed_weaken_up G G' T0 :
@@ -170,7 +170,7 @@ Proof.
   by rewrite typ_open_bvar.
 Qed.
 
-Lemma typed_weaken M G t T :
+Lemma typed_weaken {M G t T} :
   typed M G t T ->
   forall M' G',
   (forall x T, (forall d, nth d M x = T) -> (forall d, nth d M' x = T)) ->
@@ -196,24 +196,24 @@ Proof.
     exact /IHt2 /typed_weaken_up.
 Qed.
 
-Corollary typed_weaken_env M G t T :
+Corollary typed_weaken_env {M G t T} :
   typed M G t T ->
   forall G',
   (forall x T, (forall d, nth d G x = T) -> exists2 '(s, T'), (forall d, nth d G' x = T') & T = typ_open s T') ->
   typed M G' t T.
 Proof.
   move => Htyped ?.
-  exact /(typed_weaken _ _ _ _ Htyped).
+  exact /(typed_weaken Htyped).
 Qed.
 
-Corollary typed_weaken_store M G t T :
+Corollary typed_weaken_store {M G t T} :
   typed M G t T ->
   forall M',
   (forall x T, (forall d, nth d M x = T) -> (forall d, nth d M' x = T)) ->
   typed M' G t T.
 Proof.
   move => Htyped ? Hstore.
-  apply /(typed_weaken _ _ _ _ Htyped _ _ Hstore) => ? T' ?.
+  apply /(typed_weaken Htyped _ _ Hstore) => ? T' ?.
   exists (typ_bvar, T') => //.
   by rewrite typ_open_bvar.
 Qed.
@@ -252,7 +252,7 @@ Proof.
       apply /negbTE /negP => /hasP [ ? ].
       by rewrite Hclosed.
     + exact /IHt.
-  - apply /(typed_let_poly _ (env_fv M ++ env_fv G ++ typ_fv T1 ++ L)) => [ // | ? Hs' | ]; [ | exact /IHt2 ].
+  - apply /(typed_let_poly _ (L := env_fv M ++ env_fv G ++ typ_fv T1 ++ L)) => [ // | ? Hs' | ]; [ | exact /IHt2 ].
     rewrite -(typ_subst_ext (fun x => if (x \notin env_fv M) && (x \notin env_fv G) && (x \notin typ_fv T1) then typ_fvar x else s0 x)) => [ | ? -> /= ].
     + rewrite typ_open_subst_distr => [ | x ? ? ].
       { rewrite -(typ_subst_ext (fun x => if (x \notin env_fv M) && (x \notin env_fv G) && (x \notin typ_fv T1) then typ_fvar x else s0 x)) => [ | /= ? /typ_fv_open_elim [ -> /= | [ x [ ] ] ] ].

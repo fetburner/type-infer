@@ -91,7 +91,7 @@ Proof.
   rewrite typ_fv_subst => /hasP [ ? ]. eauto.
 Qed.
 
-Corollary typ_fv_subst_intro s T x y :
+Corollary typ_fv_subst_intro {s T x y} :
   y \in typ_fv T ->
   x \in typ_fv (s y) ->
   x \in typ_fv (typ_subst s T).
@@ -269,12 +269,12 @@ Qed.
 Definition typ_unify T1 T2 :=
   omap (fun s => typ_of_tree \o s) (tree_unify (tree_of_typ T1) (tree_of_typ T2)).
 
-Theorem typ_unify_sound T1 T2 s :
+Theorem typ_unify_sound {T1 T2 s} :
   typ_unify T1 T2 = Some s ->
   typ_subst s T1 = typ_subst s T2.
 Proof.
   rewrite /typ_unify. case Hunify: tree_unify => [ ? | ] // [ <- ].
-  by rewrite -(tree_of_typK T1) -(tree_of_typK T2) -!typ_of_tree_subst (tree_unify_sound _ _ _ Hunify).
+  by rewrite -(tree_of_typK T1) -(tree_of_typK T2) -!typ_of_tree_subst (tree_unify_sound Hunify).
 Qed.
 
 Theorem typ_unify_complete T1 T2 s :
@@ -293,6 +293,6 @@ Theorem typ_fv_unify T1 T2 s (Hunify : typ_unify T1 T2 = Some s) :
   forall x y, x \in typ_fv (s y) -> x = y \/ x \in typ_fv T1 \/ x \in typ_fv T2.
 Proof.
   move: Hunify. rewrite /typ_unify.
-  case Hunify: tree_unify => [ ? | ] // [ <- ] ? ? /typ_fv_typ_of_tree /(tree_fv_unify _ _ _ Hunify).
+  case Hunify: tree_unify => [ ? | ] // [ <- ] ? ? /typ_fv_typ_of_tree /(tree_fv_unify Hunify).
   by rewrite !tree_fv_tree_of_typ.
 Qed.

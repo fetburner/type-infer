@@ -81,7 +81,7 @@ Proof.
     exact /IHt2 /typed_subst_up.
 Qed.
 
-Corollary typed_subst_single M G t t0 T T0 :
+Corollary typed_subst_single {M G t t0 T T0} :
   typed M (T0 :: G) t T ->
   forall (L : seq _),
   (forall s',
@@ -117,14 +117,14 @@ Proof.
     | ? ? Hv | ? ? ? ? Hc IH ] ? /typed_inv /=.
   - case => ? /typed_inv [ ? [ ? [ [ <- <- ] HT1 Ht11 ] ] ] ?.
     exists M; split => //.
-    apply /(typed_subst_single _ _ _ _ _ _ Ht11 [::]) => ? _.
+    apply /(typed_subst_single Ht11 [::]) => ? _.
     by rewrite typ_open_bvar_eq => // ?; rewrite HT1.
   - case => ? /IH [ M' [ Ht1' HM' ? ? ] ] Ht2.
     exists M'; split => //.
-    exact: typed_app Ht1' (typed_weaken_store _ _ _ _ Ht2 _ HM').
+    exact: typed_app Ht1' (typed_weaken_store Ht2 _ HM').
   - case => ? Ht1 /IH [ M' [ Ht2' HM' ? ? ] ].
     exists M'; split => //.
-    exact: typed_app (typed_weaken_store _ _ _ _ Ht1 _ HM') Ht2'.
+    exact: typed_app (typed_weaken_store Ht1 _ HM') Ht2'.
   - case => T0 -> Hv'.
     have ? : forall x T, (forall d, nth d M x = T) -> forall d, nth d (rcons M T0) x = T.
     { move => x ? Hnth d.
@@ -134,7 +134,7 @@ Proof.
       by rewrite nth_rcons Hsize ltnn eqxx.
     + by rewrite !size_rcons Hsize.
     + rewrite !nth_rcons -Hsize.
-      by case: ltngtP => // _; apply /(typed_weaken_store M).
+      by case: ltngtP => // _; apply /(typed_weaken_store (M := M)).
   - case => ? -> /IH [ M' [ ? ? ? ? ] ].
     by exists M'; split => //; apply /typed_ref.
   - case /typed_inv => ? [ [ <- ] _ HnthM ].
@@ -154,19 +154,19 @@ Proof.
       by rewrite (HnthM typ_unit).
   - case => ? [ -> /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ].
     exists M'; split => //.
-    exact: typed_update Ht1' (typed_weaken_store _ _ _ _ Ht2 _ HM').
+    exact: typed_update Ht1' (typed_weaken_store Ht2 _ HM').
   - case => ? [ -> Ht1 /IH [ M' [ Ht2' HM' ? ? ] ] ].
     exists M'; split => //.
-    exact: typed_update (typed_weaken_store _ _ _ _ Ht1 _ HM') Ht2'.
+    exact: typed_update (typed_weaken_store Ht1 _ HM') Ht2'.
   - rewrite Hv => -[ L [ ? [ Ht1 Ht2 ] ] ].
     exists M; split => //.
     exact: typed_subst_single Ht2 L Ht1.
   - rewrite (cbv_valueF Hc) => -[ ? [ /IH [ M' [ Ht1' HM' ? ? ] ] Ht2 ] ].
     exists M'; split => //.
-    exact: typed_let_mono Ht1' (typed_weaken_store _ _ _ _ Ht2 _ HM').
+    exact: typed_let_mono Ht1' (typed_weaken_store Ht2 _ HM').
 Qed.
 
-Lemma canonical_arrow : forall v M T1 T2,
+Lemma canonical_arrow : forall {v M T1 T2},
   value v ->
   typed M [::] v (typ_arrow T1 T2) ->
   exists t, v = trm_abs t.
@@ -175,7 +175,7 @@ Proof.
   by case => ? [ ].
 Qed.
 
-Lemma canonical_ref : forall v M T,
+Lemma canonical_ref : forall {v M T},
   value v ->
   typed M [::] v (typ_ref T) ->
   exists l, v = trm_loc l.
@@ -198,11 +198,11 @@ Proof.
     move: (Hnth typ_unit).
     by rewrite -(Hnth (typ_bvar 0)) !nth_default.
   - case => ? Ht1 Ht2.
-    move: (IHt1 _ Ht1) => [ /((canonical_arrow _ _ _ _)^~Ht1) [ ? -> ] | [ ? [ ? ? ] ] ]; eauto.
+    move: (IHt1 _ Ht1) => [ /(canonical_arrow^~Ht1) [ ? -> ] | [ ? [ ? ? ] ] ]; eauto.
     move: (IHt2 _ Ht2) => [ ? | [ ? [ ? ? ] ] ]; eauto.
   - case => ? _ /IHt [ ? | [ ? [ ? ? ] ] ]; eauto.
   - move => Ht.
-    case: (IHt _ Ht) => [ /((canonical_ref _ _ _)^~Ht) [ l Hl ] | [ ? [ ? ? ] ] ]; last by eauto.
+    case: (IHt _ Ht) => [ /(canonical_ref^~Ht) [ l Hl ] | [ ? [ ? ? ] ] ]; last by eauto.
     move: Ht; rewrite Hl => /typed_inv /= [ ? [ _ _ Hnth ] ].
     right. exists H, (nth trm_unit H l). apply /cbv_deref => ?.
     case: (leqP (size H) l).
@@ -211,7 +211,7 @@ Proof.
       by rewrite -(Hnth (typ_fvar 0)) !(@nth_default _ _ M).
     + exact /set_nth_default.
   - case => ? [ _ Ht1 Ht2 ].
-    move: (IHt1 _ Ht1) => [ /((canonical_ref _ _ _)^~Ht1) [ l -> ] | [ ? [ ? ? ] ] ]; eauto.
+    move: (IHt1 _ Ht1) => [ /(canonical_ref^~Ht1) [ l -> ] | [ ? [ ? ? ] ] ]; eauto.
     move: (IHt2 _ Ht2) => [ ? | [ ? [ ? ? ] ] ]; eauto.
   - case: ifP => [ ? _ | _ [ ? [ /IHt1 [ ? | [ ? [ ? ? ] ] ] _ ] ] ]; eauto.
 Qed.
