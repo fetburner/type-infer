@@ -251,3 +251,17 @@ Definition scons {A} (a : A) s x :=
 Lemma mem_catP (T : eqType) (x : T) s1 s2 :
   reflect (x \in s1 \/ x \in s2) (x \in s1 ++ s2).
 Proof. rewrite mem_cat. exact: orP. Qed.
+
+Definition maximum := foldr maxn 0.
+
+Lemma maximum_sup : forall xs x, x \in xs -> x <= maximum xs.
+Proof.
+  elim => //= ? ? IH ?.
+  rewrite in_cons => /orP [ /eqP <- | /IH ];
+  rewrite leq_max ?leqnn // => ->.
+  by rewrite orbT.
+Qed.
+
+Lemma fresh_notin k (xs : seq nat) y :
+  (forall x, x \in xs -> x <= k) -> k.+1 + y \notin xs.
+Proof. move => Hk. apply /negP => /Hk. by rewrite addSn ltnNge leq_addr. Qed.
