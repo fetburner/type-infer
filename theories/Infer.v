@@ -250,69 +250,110 @@ Lemma typ_unify_lt {m T1 T2 s} :
   forall y, y < m -> forall x, x \in typ_fv (s y) -> x < m.
 Proof. move => /typ_fv_unify Hs HT1 HT2 ? ? ? /Hs [ -> | [ /HT1 | /HT2 ] ] //. Qed.
 
-Lemma typing_fv : forall {t n m G s T},
+(* The statement of typing_fv for one term, proved case by case as sound_at
+   is. *)
+Notation fv_at t := (forall n m G s T,
   typing n G t = Some (m, s, T) ->
   (forall x, x \in env_fv G -> x < n) ->
   (forall y, y < n -> forall x, x \in typ_fv (s y) -> x < m) /\
-  (forall x, x \in typ_fv T -> x < m).
+  (forall x, x \in typ_fv T -> x < m)).
+
+Lemma typing_fv_unit : fv_at trm_unit.
 Proof.
-  elim => /=
-    [ ? ? ? ? ? [ <- <- <- ]
-    | x n ? G ? ?
-    | //
-    | t IHt n ? G ? ?
-    | t1 IHt1 t2 IHt2 n ? G ? ?
-    | t IHt n ? G ? ?
-    | t IHt n ? G ? ?
-    | t1 IHt1 t2 IHt2 n ? G ? ?
-    | t1 IHt1 t2 IHt2 n ? G ? ? ].
-  - split => // ? ? ?. by rewrite inE => /eqP ->.
-  - case Hx: (onth G x) => [ T | ] //= [ <- <- <- ] HG.
-    split => [ ? ? ? | ? /typ_fv_open_elim [ ? | [ ? /= ] ] ].
-    + rewrite inE => /eqP ->. exact /leqW /ltn_addr.
-    + apply /leqW /ltn_addr /HG /(env_fv_intro T) => //.
-      apply /onthP. by exists x.
-    + rewrite inE => /eqP -> ?.
-      by rewrite ltnS leq_add2l maximum_sup.
-  - case Htyping: (typing n.+1 (typ_fvar n :: G) t) => [ [ [ ? ? ] ? ] | ] //= -[ <- <- <- ] HG.
-    move: Htyping => /IHt [ ? /orP [ /eqP -> | /HG /leqW ] // | Hs HT2 ].
-    split => [ ? /leqW /Hs // | ? /mem_catP [ /(Hs _ (ltnSn _)) | /HT2 ] // ].
-  - case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
-    case Htyping2: (typing n1 (env_subst s1 G) t2) => [ [ [ n2 s2 ] T2 ] | ] //=.
-    case Hunify: (typ_unify (typ_subst s2 T1) (typ_arrow T2 (typ_fvar n2))) => [ s3 | ] //= -[ <- <- <- ] HG.
-    move: Htyping1 => /IHt1 /(_ HG) [ Hs1 HT1 ].
-    move: Htyping2 => /IHt2 /(_ (env_fv_subst_lt Hs1 HG)) [ Hs2 HT2 ].
-    have Hs3 : forall y, y < n2.+1 -> forall x, x \in typ_fv (s3 y) -> x < n2.+1.
-    { apply: (typ_unify_lt Hunify) => [ ? /(typ_fv_subst_lt Hs2 HT1) /leqW // | ? ].
-      by rewrite mem_cat inE => /orP [ /HT2 /leqW | /eqP -> ]. }
-    split => [ ? /Hs1 | ]; last exact: Hs3.
-    apply: typ_fv_subst_lt => ? /Hs2. apply: typ_fv_subst_lt => ? /leqW. exact: Hs3.
-  - case Htyping: (typing n G t) => [ [ [ ? ? ] ? ] | ] //= -[ <- <- <- ] HG.
-    exact: IHt Htyping HG.
-  - case Htyping: (typing n G t) => [ [ [ n1 s1 ] T1 ] | ] //=.
-    case Hunify: (typ_unify T1 (typ_ref (typ_fvar n1))) => [ s2 | ] //= -[ <- <- <- ] HG.
-    move: Htyping => /IHt /(_ HG) [ Hs1 HT1 ].
-    have Hs2 : forall y, y < n1.+1 -> forall x, x \in typ_fv (s2 y) -> x < n1.+1.
-    { apply: (typ_unify_lt Hunify) => [ ? /HT1 /leqW | ? /orP [ /eqP -> | ] ] //. }
-    split => [ ? /Hs1 | ]; last exact: Hs2.
-    apply: typ_fv_subst_lt => ? /leqW. exact: Hs2.
-  - case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
-    case Htyping2: (typing n1 (env_subst s1 G) t2) => [ [ [ n2 s2 ] T2 ] | ] //=.
-    case Hunify: (typ_unify (typ_subst s2 T1) (typ_ref T2)) => [ s3 | ] //= -[ <- <- <- ] HG.
-    move: Htyping1 => /IHt1 /(_ HG) [ Hs1 HT1 ].
-    move: Htyping2 => /IHt2 /(_ (env_fv_subst_lt Hs1 HG)) [ Hs2 HT2 ].
-    split => // ? /Hs1.
-    apply: typ_fv_subst_lt => ? /Hs2. apply: typ_fv_subst_lt.
-    exact: (typ_unify_lt Hunify (typ_fv_subst_lt Hs2 HT1) HT2).
-  - case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
-    case Htyping2: (typing n1 _ t2) => [ [ [ n2 s2 ] T2 ] | ] // -[ <- <- <- ] HG.
-    move: Htyping1 => /IHt1 /(_ HG) [ Hs1 HT1 ].
-    move: Htyping2 => /IHt2 [ ? /mem_catP [ | /(env_fv_subst_lt Hs1 HG) // ] | Hs2 ? ].
-    { case: (value t1) => /= [ /typ_fv_subst_elim [ y ] | /HT1 // ].
-      move: (y \in env_fv (env_subst s1 G)) => [ /= | // ].
-      by rewrite inE => /eqP -> /HT1. }
-    split => // ? /Hs1. exact: typ_fv_subst_lt.
+  move => ? ? ? ? ? [ <- <- <- ].
+  split => // ? ? ?. by rewrite inE => /eqP ->.
 Qed.
+
+Lemma typing_fv_var x : fv_at (trm_var x).
+Proof.
+  move => ? ? G ? ? /=.
+  case Hx: (onth G x) => [ T | ] //= [ <- <- <- ] HG.
+  split => [ ? ? ? | ? /typ_fv_open_elim [ ? | [ ? /= ] ] ].
+  - rewrite inE => /eqP ->. exact /leqW /ltn_addr.
+  - apply /leqW /ltn_addr /HG /(env_fv_intro T) => //.
+    apply /onthP. by exists x.
+  - rewrite inE => /eqP -> ?.
+    by rewrite ltnS leq_add2l maximum_sup.
+Qed.
+
+Lemma typing_fv_abs t (IHt : fv_at t) : fv_at (trm_abs t).
+Proof.
+  move => n ? G ? ? /=.
+  case Htyping: (typing n.+1 (typ_fvar n :: G) t) => [ [ [ ? ? ] ? ] | ] //= -[ <- <- <- ] HG.
+  move: Htyping => /IHt [ ? /orP [ /eqP -> | /HG /leqW ] // | Hs HT2 ].
+  split => [ ? /leqW /Hs // | ? /mem_catP [ /(Hs _ (ltnSn _)) | /HT2 ] // ].
+Qed.
+
+Lemma typing_fv_app t1 (IHt1 : fv_at t1) t2 (IHt2 : fv_at t2) :
+  fv_at (trm_app t1 t2).
+Proof.
+  move => n ? G ? ? /=.
+  case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
+  case Htyping2: (typing n1 (env_subst s1 G) t2) => [ [ [ n2 s2 ] T2 ] | ] //=.
+  case Hunify: (typ_unify (typ_subst s2 T1) (typ_arrow T2 (typ_fvar n2))) => [ s3 | ] //= -[ <- <- <- ] HG.
+  move: Htyping1 => /IHt1 /(_ HG) [ Hs1 HT1 ].
+  move: Htyping2 => /IHt2 /(_ (env_fv_subst_lt Hs1 HG)) [ Hs2 HT2 ].
+  have Hs3 : forall y, y < n2.+1 -> forall x, x \in typ_fv (s3 y) -> x < n2.+1.
+  { apply: (typ_unify_lt Hunify) => [ ? /(typ_fv_subst_lt Hs2 HT1) /leqW // | ? ].
+    by rewrite mem_cat inE => /orP [ /HT2 /leqW | /eqP -> ]. }
+  split => [ ? /Hs1 | ]; last exact: Hs3.
+  apply: typ_fv_subst_lt => ? /Hs2. apply: typ_fv_subst_lt => ? /leqW. exact: Hs3.
+Qed.
+
+Lemma typing_fv_ref t (IHt : fv_at t) : fv_at (trm_ref t).
+Proof.
+  move => n ? G ? ? /=.
+  case Htyping: (typing n G t) => [ [ [ ? ? ] ? ] | ] //= -[ <- <- <- ] HG.
+  by move: Htyping => /IHt /(_ HG).
+Qed.
+
+Lemma typing_fv_deref t (IHt : fv_at t) : fv_at (trm_deref t).
+Proof.
+  move => n ? G ? ? /=.
+  case Htyping: (typing n G t) => [ [ [ n1 s1 ] T1 ] | ] //=.
+  case Hunify: (typ_unify T1 (typ_ref (typ_fvar n1))) => [ s2 | ] //= -[ <- <- <- ] HG.
+  move: Htyping => /IHt /(_ HG) [ Hs1 HT1 ].
+  have Hs2 : forall y, y < n1.+1 -> forall x, x \in typ_fv (s2 y) -> x < n1.+1.
+  { apply: (typ_unify_lt Hunify) => [ ? /HT1 /leqW | ? /orP [ /eqP -> | ] ] //. }
+  split => [ ? /Hs1 | ]; last exact: Hs2.
+  apply: typ_fv_subst_lt => ? /leqW. exact: Hs2.
+Qed.
+
+Lemma typing_fv_update t1 (IHt1 : fv_at t1) t2 (IHt2 : fv_at t2) :
+  fv_at (trm_update t1 t2).
+Proof.
+  move => n ? G ? ? /=.
+  case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] T1 ] | ] //=.
+  case Htyping2: (typing n1 (env_subst s1 G) t2) => [ [ [ ? s2 ] T2 ] | ] //=.
+  case Hunify: (typ_unify (typ_subst s2 T1) (typ_ref T2)) => [ s3 | ] //= -[ <- <- <- ] HG.
+  move: Htyping1 => /IHt1 /(_ HG) [ Hs1 HT1 ].
+  move: Htyping2 => /IHt2 /(_ (env_fv_subst_lt Hs1 HG)) [ Hs2 HT2 ].
+  split => // ? /Hs1.
+  apply: typ_fv_subst_lt => ? /Hs2. apply: typ_fv_subst_lt.
+  exact: (typ_unify_lt Hunify (typ_fv_subst_lt Hs2 HT1) HT2).
+Qed.
+
+Lemma typing_fv_let t1 (IHt1 : fv_at t1) t2 (IHt2 : fv_at t2) :
+  fv_at (trm_let t1 t2).
+Proof.
+  move => n ? G ? ? /=.
+  case Htyping1: (typing n G t1) => [ [ [ n1 s1 ] ? ] | ] //=.
+  case Htyping2: (typing n1 _ t2) => [ [ [ ? s2 ] ? ] | ] // -[ <- <- <- ] HG.
+  move: Htyping1 => /IHt1 /(_ HG) [ Hs1 HT1 ].
+  move: Htyping2 => /IHt2 [ ? /mem_catP [ | /(env_fv_subst_lt Hs1 HG) // ] | Hs2 ? ].
+  { case: (value t1) => /= [ /typ_fv_subst_elim [ y ] | /HT1 // ].
+    move: (y \in env_fv (env_subst s1 G)) => [ /= | // ].
+    by rewrite inE => /eqP -> /HT1. }
+  split => // ? /Hs1. exact: typ_fv_subst_lt.
+Qed.
+
+Lemma typing_fv t : fv_at t.
+Proof.
+  elim: t; [ exact: typing_fv_unit | exact: typing_fv_var | done
+  | exact: typing_fv_abs | exact: typing_fv_app | exact: typing_fv_ref
+  | exact: typing_fv_deref | exact: typing_fv_update | exact: typing_fv_let ].
+Qed.
+Arguments typing_fv {t n m G s T}.
 
 (* The statement of typing_complete for one term, proved case by case as
    sound_at is. *)
