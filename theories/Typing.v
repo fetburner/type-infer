@@ -67,12 +67,12 @@ Inductive typed M : env -> trm -> typ -> Prop :=
   | typed_unit {G} :
       typed M G trm_unit typ_unit
   | typed_var {G x s T} :
-      (forall d, nth d G x = T) ->
+      onth G x = Some T ->
       (forall x, typ_closed (s x)) ->
       typed M G (trm_var x) (typ_open s T)
   | typed_loc {G l T} :
       typ_closed T ->
-      (forall d, nth d M l = T) ->
+      onth M l = Some T ->
       typed M G (trm_loc l) (typ_ref T)
   | typed_abs {G t T1 T2} :
       typ_closed T1 ->
@@ -122,9 +122,9 @@ Lemma typed_inv M G t T :
   match t with
   | trm_unit => T = typ_unit
   | trm_var x => exists s T',
-      [/\ forall d, nth d G x = T', forall y, typ_closed (s y) & T = typ_open s T']
+      [/\ onth G x = Some T', forall y, typ_closed (s y) & T = typ_open s T']
   | trm_loc l => exists T',
-      [/\ T = typ_ref T', typ_closed T' & forall d, nth d M l = T']
+      [/\ T = typ_ref T', typ_closed T' & onth M l = Some T']
   | trm_abs t => exists T1 T2,
       [/\ T = typ_arrow T1 T2, typ_closed T1 & typed M (T1 :: G) t T2]
   | trm_app t1 t2 => exists2 T1, typed M G t1 (typ_arrow T1 T) & typed M G t2 T1
@@ -156,29 +156,29 @@ Proof.
 Qed.
 
 Lemma typed_weaken_up G G' T0 :
-  (forall x T, (forall d, nth d G x = T) -> exists2 '(s, T'), (forall d, nth d G' x = T') & T = typ_open s T') ->
-  (forall x T, (forall d, nth d (T0 :: G) x = T) -> exists2 '(s, T'), (forall d, nth d (T0 :: G') x = T') & T = typ_open s T').
+  (forall x T, onth G x = Some T -> exists2 '(s, T'), onth G' x = Some T' & T = typ_open s T') ->
+  (forall x T, onth (T0 :: G) x = Some T -> exists2 '(s, T'), onth (T0 :: G') x = Some T' & T = typ_open s T').
 Proof.
   move => ? [ T ? | ? ] /=; eauto.
   exists (typ_bvar, T) => //.
   by rewrite typ_open_bvar.
 Qed.
 
-Notation store_ext M M' := (forall x T, (forall d, nth d M x = T) -> forall d, nth d M' x = T).
+Notation store_ext M M' := (forall x T, onth M x = Some T -> onth M' x = Some T).
 
 Lemma typed_weaken {M G t T} :
   typed M G t T ->
   forall M' G',
   store_ext M M' ->
-  (forall x T, (forall d, nth d G x = T) -> exists2 '(s, T'), (forall d, nth d G' x = T') & T = typ_open s T') ->
+  (forall x T, onth G x = Some T -> exists2 '(s, T'), onth G' x = Some T' & T = typ_open s T') ->
   typed M' G' t T.
 Proof.
   elim => {G t T}
-    [ ? | ? ? ? ? Hnth Hs | ? ? ? ? ? | ? ? ? ? ? _ IHt
+    [ ? | ? ? ? ? Hx ? | ? ? ? ? ? | ? ? ? ? ? _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
     | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
     | ? ? ? ? ? _ ? _ IHt2 ] /= ? ? ? HG'; eauto.
-  - case: (HG' _ _ Hnth) => [ [ ? ? ] ? -> ].
+  - case: (HG' _ _ Hx) => [ [ ? ? ] ? -> ].
     rewrite typ_open_comp.
     apply /typed_var => // ?.
     exact /typ_closed_open.
@@ -193,7 +193,7 @@ Qed.
 Corollary typed_weaken_env {M G t T} :
   typed M G t T ->
   forall G',
-  (forall x T, (forall d, nth d G x = T) -> exists2 '(s, T'), (forall d, nth d G' x = T') & T = typ_open s T') ->
+  (forall x T, onth G x = Some T -> exists2 '(s, T'), onth G' x = Some T' & T = typ_open s T') ->
   typed M G' t T.
 Proof.
   move => Htyped ?.
@@ -219,19 +219,15 @@ Lemma typed_subst_typ M G t T :
   typed (env_subst s M) (env_subst s G) t (typ_subst s T).
 Proof.
   elim => {G t T}
-    [ ? | G x ? ? Hnth Hs | ? l ? HT Hnth | ? ? ? ? HT1 _ IHt
+    [ ? | ? ? ? ? Hx Hs | ? ? ? HT Hl | ? ? ? ? HT1 _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
     | ? ? ? ? _ ? _ ? | L G ? ? T1 ? ? _ IHt1 _ IHt2
     | ? ? ? ? ? _ ? _ ? ] s0 Hclosed /=; eauto.
   - rewrite typ_subst_open_distr => [ | ? ? ? ].
-    + apply /typed_var => [ ? | ? ].
-      * rewrite /env_subst (nth_map typ_unit) ?Hnth //.
-        exact: (nth_all_lt typ_unit (typ_fvar 0) _ Hnth).
-      * exact: typ_closed_subst (Hs _) Hclosed.
+    + apply /typed_var => [ | ? ]; first by rewrite onth_map Hx.
+      exact: typ_closed_subst (Hs _) Hclosed.
     + by rewrite Hclosed.
-  - apply /typed_loc => [ | ? ]; first exact: typ_closed_subst HT Hclosed.
-    rewrite /env_subst (nth_map typ_unit) ?Hnth //.
-    exact: (nth_all_lt typ_unit (typ_fvar 0) _ Hnth).
+  - apply /typed_loc; [ exact: typ_closed_subst HT Hclosed | by rewrite onth_map Hl ].
   - apply /typed_abs; [ exact: typ_closed_subst HT1 Hclosed | exact /IHt ].
   - apply /(typed_let_poly _ (L := env_fv M ++ env_fv G ++ typ_fv T1 ++ L)) => [ // | ? Hs' | ]; [ | exact /IHt2 ].
     rewrite -(typ_subst_ext (fun x => if (x \notin env_fv M) && (x \notin env_fv G) && (x \notin typ_fv T1) then typ_fvar x else s0 x)) => [ | ? -> /= ].

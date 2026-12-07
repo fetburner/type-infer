@@ -113,8 +113,7 @@ Proof.
   case Hx: (onth G x) => [ ? | ] //= [ _ <- <- ].
   rewrite env_subst_fvar.
   split => [ | ? // ].
-  apply /typed_var => // ?.
-  exact: onth_nth Hx.
+  by apply /typed_var.
 Qed.
 
 Lemma typing_sound_abs t (IHt : sound_at t) : sound_at (trm_abs t).
@@ -373,24 +372,23 @@ Qed.
 
 Lemma typing_complete_var x : complete_at (trm_var x).
 Proof.
-  move => n G s ? Hclos HG /typed_inv /= [ s0 [ ? [ Hnth _ -> ] ] ].
-  have ? : x < size G.
-  { rewrite -(size_map (typ_subst s)). exact: (nth_all_lt typ_unit (typ_fvar 0) _ Hnth). }
-  exists ((n + maximum (typ_bv (nth (typ_fvar 0) G x))).+1), typ_fvar, (fun x => if x < n then s x else s0 (x - n)), (typ_open (typ_fvar \o addn n) (nth (typ_fvar 0) G x)).
-  (do !split) => [ | | ? /= -> // ].
-  - by rewrite /= onthE (nth_map (typ_fvar 0)).
-  - rewrite -(Hnth (typ_fvar 0)) /env_subst (nth_map (typ_fvar 0)) // typ_subst_open_distr => [ | /= ? ? ? ].
-    { rewrite (typ_subst_ext (fun x => if x < n then s x else s0 (x - n)) s) => [ | ? ? ].
-      - apply /typ_open_ext => ? ? /=.
-        by rewrite ltnNge leq_addr /= addKn.
-      - by rewrite HG // (env_fv_intro (nth (typ_fvar 0) G x)) // mem_nth. }
-    by rewrite HG ?Hclos // (env_fv_intro (nth (typ_fvar 0) G x)) // mem_nth.
+  move => n G s ? Hclos HG /typed_inv /= [ s0 [ ? [ ] ] ].
+  rewrite onth_map.
+  case Hx: (onth G x) => [ T | ] //= [ <- ] _ ->.
+  have ? : T \in G by apply /onthP; exists x.
+  exists ((n + maximum (typ_bv T)).+1), typ_fvar, (fun x => if x < n then s x else s0 (x - n)), (typ_open (typ_fvar \o addn n) T).
+  (do !split) => [ | ? /= -> // ].
+  rewrite typ_subst_open_distr => [ | /= ? ? ? ].
+  { rewrite (typ_subst_ext (fun x => if x < n then s x else s0 (x - n)) s) => [ | ? ? ].
+    - apply /typ_open_ext => ? ? /=.
+      by rewrite ltnNge leq_addr /= addKn.
+    - by rewrite HG // (env_fv_intro T). }
+  by rewrite HG ?Hclos // (env_fv_intro T).
 Qed.
 
 Lemma typing_complete_loc l : complete_at (trm_loc l).
 Proof.
-  move => ? ? ? ? ? ? /typed_inv /= [ ? [ _ _ Hnth ] ].
-  case: notF. exact: (nth_all_lt typ_unit (typ_fvar 0) _ Hnth).
+  by move => ? ? ? ? ? ? /typed_inv /= [ ? [ _ _ ] ]; rewrite onth0n.
 Qed.
 
 Lemma typing_complete_abs t (IHt : complete_at t) : complete_at (trm_abs t).
@@ -506,7 +504,7 @@ Proof.
   { apply: (typ_closed_subst_elim Hy). rewrite -Hs ?HG //. exact: Hclos. }
   { move: (y \in env_fv (env_subst s1 G)) => [ /= | // ].
     by rewrite inE => /eqP -> /HTfv. }
-  { apply /(typed_weaken_env Ht2) => [ [ ? /(_ (typ_fvar 0)) <- | ? T0 ? ] /= ].
+  { apply /(typed_weaken_env Ht2) => [ [ ? /= [ <- ] | ? T0 ? ] /= ].
     - move: (congr1 (typ_subst (fun x => if x <= k then typ_fvar x else typ_bvar (x - k.+1))) HT).
       rewrite typ_subst_open_distr => [ | ? Hin ? ].
       + rewrite typ_subst_fvar_eq => [ | ? Hin ].
