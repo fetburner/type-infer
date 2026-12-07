@@ -1,5 +1,5 @@
 From mathcomp Require Import boot.
-Require Import Util Types Term Typing.
+Require Import Util Types TypeScheme Term Typing.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
@@ -11,7 +11,7 @@ Lemma typed_rename M G t T :
   typed M G' (rename r t) T.
 Proof.
   elim => {G t T}
-    [ ? | ? ? ? ? ? ? | ? ? ? ? ? | ? ? ? ? ? _ IHt
+    [ ? | ? ? ? ? ? | ? ? ? ? | ? ? ? ? _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
     | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
     | ? ? ? ? ? _ ? _ IHt2 ] /= ? ? Hr; eauto.
@@ -30,14 +30,14 @@ Lemma typed_subst_up M G G' s T0 :
   ( forall x T, onth G x = Some T ->
     exists (L : seq _), forall s',
     renaming_avoids s' L ->
-    typed M G' (s x) (typ_open s' T) ) ->
+    typed M G' (s x) (tysch_open s' T) ) ->
   forall x T, onth (T0 :: G) x = Some T ->
     exists (L : seq _), forall s',
     renaming_avoids s' L ->
-    typed M (T0 :: G') (up s x) (typ_open s' T).
+    typed M (T0 :: G') (up s x) (tysch_open s' T).
 Proof.
-  move => HG [ ? /= [ -> ] | ? ? /= /HG [ L ? ] ].
-  - exists [::] => ? Hs. apply /typed_var => //= x. by case: (Hs x) => ? ->.
+  move => HG [ ? /= [ <- ] | ? ? /= /HG [ L ? ] ].
+  - by exists [::] => ? _; apply /typed_var.
   - exists L => ? ?. apply /typed_rename; eauto.
 Qed.
 
@@ -47,11 +47,11 @@ Lemma typed_subst M G t T :
   ( forall x T, onth G x = Some T ->
     exists (L : seq _), forall s',
     renaming_avoids s' L ->
-    typed M G' (s x) (typ_open s' T) ) ->
+    typed M G' (s x) (tysch_open s' T) ) ->
   typed M G' (subst s t) T.
 Proof.
   elim => {G t T}
-    [ ? | ? ? ? ? Hx Hs | ? ? ? ? ? | ? ? ? ? ? _ IHt
+    [ ? | ? ? ? ? Hx | ? ? ? ? | ? ? ? ? _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
     | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
     | ? ? ? ? ? _ ? _ IHt2 ] /= ? ? HG; eauto.
@@ -70,14 +70,11 @@ Corollary typed_subst_single {M G t t0 T T0} :
   forall (L : seq _),
   (forall s',
     renaming_avoids s' L ->
-    typed M G t0 (typ_open s' T0)) ->
+    typed M G t0 (tysch_open s' T0)) ->
   typed M G (subst (scons t0 var) t) T.
 Proof.
   move => /typed_subst Hsubst ? ?.
-  apply /Hsubst => [ [ ? /= [ <- ] | /= ? ? ? ] ]; eauto.
-  exists [::] => ? Hs.
-  apply /typed_var => // x.
-  by case: (Hs x) => ? ->.
+  apply /Hsubst => [ [ ? /= [ <- ] | /= ? ? ? ] ]; [ eauto | by exists [::] => ? _; apply /typed_var ].
 Qed.
 
 Notation store_typed M G H :=
@@ -98,34 +95,34 @@ Proof.
     | ? ? | ? ? ? ? IH | ? ? Hl | ? ? ? ? IH
     | l ? ? | ? ? ? ? ? IH | ? ? ? ? ? ? IH
     | ? ? Hv | ? ? ? ? Hc IH ] ? /typed_inv /=.
-  - case => ? /typed_inv [ ? [ ? [ [ <- <- ] HT1 Ht11 ] ] ] ?.
+  - case => ? /typed_inv [ ? [ ? [ [ <- <- ] Ht11 ] ] ] ?.
     exists M; split => //.
     apply /(typed_subst_single Ht11 [::]) => ? _.
-    by rewrite typ_open_bvar_eq => // ?; rewrite HT1.
+    by rewrite tysch_open_of_typ.
   - case => ? /IH [ M' [ Ht1' HM' ? ] ] Ht2.
     exists M'; split => //.
     exact: typed_app Ht1' (typed_weaken_store Ht2 _ HM').
   - case => ? Ht1 /IH [ M' [ Ht2' HM' ? ] ].
     exists M'; split => //.
     exact: typed_app (typed_weaken_store Ht1 _ HM') Ht2'.
-  - case => T0 -> Hv'.
+  - case => T0 -> ?.
     have ? : store_ext M (rcons M T0).
     { move => ? ? Hx.
       by rewrite -cats1 onth_cat -onthTE Hx. }
     exists (rcons M T0); (do !split) => // [ | | ? ].
-    + apply /typed_loc; first exact: typed_closed Hv'.
+    + apply /typed_loc.
       by rewrite -cats1 onth_cat Hsize ltnn subnn.
     + by rewrite !size_rcons Hsize.
     + rewrite !nth_rcons -Hsize.
       by case: ltngtP => // _; apply /(typed_weaken_store (M := M)).
   - case => ? -> /IH [ M' [ ? ? ? ] ].
     by exists M'; split => //; apply /typed_ref.
-  - case /typed_inv => ? [ [ <- ] _ /(onth_nth typ_unit) <- ].
+  - case /typed_inv => ? [ <- ] /(onth_nth typ_unit) <-.
     move: Hl => /(onth_nth trm_unit) <-.
     by exists M.
   - case /IH => M' [ ? ? ? ].
     by exists M'; split => //; apply /typed_deref.
-  - case => ? [ -> /typed_inv [ ? [ [ <- ] _ HlM ] ] ? ].
+  - case => ? [ -> /typed_inv [ ? [ <- ] HlM ] ? ].
     exists M; (do !split) => // [ | l' ].
     + rewrite size_set_nth Hsize.
       apply /maxn_idPr.
@@ -153,7 +150,7 @@ Lemma canonical_arrow : forall {v M T1 T2},
   exists t, v = trm_abs t.
 Proof.
   case => // [ | ? | t ] ? ? ? _ /typed_inv //=; last by exists t.
-  by case => ? [ ].
+  by case.
 Qed.
 
 Lemma canonical_ref : forall {v M T},
@@ -181,7 +178,7 @@ Proof.
   - case => ? _ /IHt [ ? | [ ? [ ? ? ] ] ]; eauto.
   - move => Ht.
     case: (IHt _ Ht) => [ /(canonical_ref^~Ht) [ l Hl ] | [ ? [ ? ? ] ] ]; last by eauto.
-    move: Ht; rewrite Hl => /typed_inv /= [ ? [ _ _ HlM ] ].
+    move: Ht; rewrite Hl => /typed_inv /= [ ? _ HlM ].
     right. exists H, (nth trm_unit H l). apply /cbv_deref.
     by rewrite onthE (nth_map trm_unit) // Hsize -onthTE HlM.
   - case => ? [ _ Ht1 Ht2 ].
