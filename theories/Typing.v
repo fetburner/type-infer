@@ -230,18 +230,20 @@ Proof.
   - apply /typed_abs.
     rewrite -tysch_subst_of_typ.
     exact /IHt.
-  - apply /(typed_let_poly _ (L := (store_fv M ++ env_fv G ++ tysch_fv T1) ++ L)) => [ // | s' Hs' | ]; [ | exact /IHt2 ].
-    rewrite -(store_subst_ext (fun x => if x \in store_fv M ++ env_fv G ++ tysch_fv T1 then s0 x else typ_fvar x) s0) => [ | ? Hx ]; last by rewrite mem_cat Hx.
-    rewrite -(env_subst_ext (fun x => if x \in store_fv M ++ env_fv G ++ tysch_fv T1 then s0 x else typ_fvar x) s0) => [ | ? Hx ]; last by rewrite !mem_cat Hx orbT.
-    rewrite -(tysch_subst_ext (fun x => if x \in store_fv M ++ env_fv G ++ tysch_fv T1 then s0 x else typ_fvar x) s0) => [ | ? Hx ]; last by rewrite !mem_cat Hx !orbT.
-    rewrite (tysch_open_ext s' (typ_subst (fun x => if x \in store_fv M ++ env_fv G ++ tysch_fv T1 then s0 x else typ_fvar x) \o s')) => [ | y _ /= ].
+  - pose V := store_fv M ++ env_fv G ++ tysch_fv T1.
+    pose s1 x := if x \in V then s0 x else typ_fvar x.
+    apply /(typed_let_poly _ (L := V ++ L)) => [ // | s' Hs' | ]; [ | exact /IHt2 ].
+    rewrite -(store_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V mem_cat Hx.
+    rewrite -(env_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V !mem_cat Hx orbT.
+    rewrite -(tysch_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V !mem_cat Hx !orbT.
+    rewrite (tysch_open_ext s' (typ_subst s1 \o s')) => [ | y _ /= ].
     + rewrite -typ_subst_open.
       apply: IHt1 => y.
       case: (Hs' y) => z ->.
       rewrite mem_cat negb_or => /andP [ _ ? ].
       by exists z.
     + case: (Hs' y) => z -> /=.
-      by rewrite mem_cat negb_or => /andP [ /negbTE -> _ ].
+      by rewrite /s1 mem_cat negb_or => /andP [ /negbTE -> _ ].
   - apply /typed_let_mono; eauto.
     rewrite -tysch_subst_of_typ.
     exact /IHt2.
@@ -261,6 +263,7 @@ Proof.
   rewrite tysch_subst_fvar => ->.
   rewrite -(store_subst_fvar_eq σ M) => [ | ? Hx ]; last by apply: Hσ; rewrite /V mem_cat Hx.
   rewrite -(env_subst_fvar_eq σ G) => [ | ? Hx ]; last by apply: Hσ; rewrite /V !mem_cat Hx orbT.
-  apply: typed_subst_typ. apply: Ht => y. apply: ex_intro2 => //.
-  apply: (contra _ (instantiate_fresh V y)) => Hin. by rewrite /V !mem_cat Hin !orbT.
+  apply: typed_subst_typ. apply: Ht => y.
+  case: (instantiate_fresh V y) => z -> Hz. exists z => //.
+  apply: contra Hz => Hin. by rewrite /V !mem_cat Hin !orbT.
 Qed.

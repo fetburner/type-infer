@@ -12,7 +12,7 @@ Fixpoint typing V G t :=
   | trm_unit => Some (V, typ_fvar, typ_unit)
   | trm_var x =>
       omap
-        (fun T => let T' := tysch_open (typ_fvar \o instantiate V) T in (typ_fv T' ++ V, typ_fvar, T'))
+        (fun T => let T' := tysch_open (instantiate V) T in (typ_fv T' ++ V, typ_fvar, T'))
         (onth G x)
   | trm_loc _ => None
   | trm_abs t =>
@@ -321,7 +321,7 @@ Proof.
   have HT : {subset tysch_fv T <= env_fv G}.
   { move => ? /env_fv_intro. apply. apply /onthP. by exists x. }
   case: (instantiate_complete V T s s0) => [ ? /HT /HG // | s' Hs' -> ].
-  exists (typ_fv (tysch_open (typ_fvar \o instantiate V) T) ++ V), typ_fvar, s', (tysch_open (typ_fvar \o instantiate V) T).
+  exists (typ_fv (tysch_open (instantiate V) T) ++ V), typ_fvar, s', (tysch_open (instantiate V) T).
   (do !split) => ? /Hs' //.
 Qed.
 
@@ -333,9 +333,9 @@ Qed.
 Lemma typing_complete_abs t (IHt : complete_at t) : complete_at (trm_abs t).
 Proof.
   move => V G s ? HG /typed_inv /= [ T1 [ T2 [ -> ? ] ] ].
-  move: (IHt (gensym V :: V) (tysch_fvar (gensym V) :: G) (fun x => if x == gensym V then T1 else s x) T2) => /= [ ? /orP [ /eqP -> | /HG /gensym_sub // ] | | V1 [ s1 [ s' [ T' [ -> -> Hs1 ] ] ] ] ].
+  move: (IHt (gensym V :: V) (tysch_fvar (gensym V) :: G) [eta s with gensym V |-> T1] T2) => /= [ ? /orP [ /eqP -> | /HG /gensym_sub // ] | | V1 [ s1 [ s' [ T' [ -> -> Hs1 ] ] ] ] ].
   { exact: mem_head. }
-  { by rewrite eqxx -(env_subst_ext s) => // ? /HG /gensym_neq ->. }
+  { by rewrite eqxx -(env_subst_ext s) => // ? /= /HG /gensym_neq ->. }
   exists V1, s1, s', (typ_arrow (s1 (gensym V)) T').
   (do !split) => //= [ | ? Hx ].
   - by rewrite -Hs1 ?eqxx ?mem_head.
@@ -354,8 +354,8 @@ Proof.
   { by rewrite env_subst_comp -(env_subst_ext s) => // ? /= /HG /Hs. }
   case: (typing_fv Htyping2 HG1) => Hs2fv HT1fv.
   rewrite Htyping2.
-  move: (typ_unify_complete (typ_subst s2 T2') (typ_arrow T1' (typ_fvar (gensym V2))) (fun x => if x == gensym V2 then T else s'' x)) => [ | s3 [ Hunify [ s''' Hgen ] ] ] /=.
-  { rewrite eqxx !(typ_subst_ext (fun x => if x == gensym V2 then T else s'' x) s'') => [ | ? /HT1fv /gensym_neq -> | ? /(typ_fv_subst_sub Hs2fv HTfv) /gensym_neq -> ] //.
+  move: (typ_unify_complete (typ_subst s2 T2') (typ_arrow T1' (typ_fvar (gensym V2))) [eta s'' with gensym V2 |-> T]) => [ | s3 [ Hunify [ s''' Hgen ] ] ] /=.
+  { rewrite eqxx !(typ_subst_ext [eta s'' with gensym V2 |-> T] s'') => [ | ? /= /HT1fv /gensym_neq -> | ? /= /(typ_fv_subst_sub Hs2fv HTfv) /gensym_neq -> ] //.
     rewrite typ_subst_comp (typ_subst_ext (typ_subst s'' \o s2) s') => [ | ? /HTfv /Hs' -> // ].
     by rewrite -HT HT1. }
   rewrite Hunify.
@@ -364,7 +364,7 @@ Proof.
   - by rewrite -(Hgen (typ_fvar (gensym V2))) /= eqxx.
   - rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) => [ | ? /(Hs1fv _ Hx) /Hs' -> // ].
     rewrite -!typ_subst_comp -Hgen.
-    by apply /typ_subst_ext => ? /(typ_fv_subst_sub Hs2fv (Hs1fv _ Hx)) /gensym_neq ->.
+    by apply /typ_subst_ext => ? /= /(typ_fv_subst_sub Hs2fv (Hs1fv _ Hx)) /gensym_neq ->.
 Qed.
 
 Lemma typing_complete_ref t (IHt : complete_at t) : complete_at (trm_ref t).
@@ -381,14 +381,14 @@ Proof.
   move: (IHt V G s (typ_ref T)) => [ ] // V1 [ s1 [ s' [ T' [ Htyping ? Hs ] ] ] ].
   case: (typing_fv Htyping HG) => Hs1fv HTfv.
   rewrite Htyping.
-  move: (typ_unify_complete T' (typ_ref (typ_fvar (gensym V1))) (fun x => if x == gensym V1 then T else s' x)) => [ /= | s2 [ Hunify [ s'' Hgen ] ] ].
-  { by rewrite eqxx -(typ_subst_ext s') => // ? /HTfv /gensym_neq ->. }
+  move: (typ_unify_complete T' (typ_ref (typ_fvar (gensym V1))) [eta s' with gensym V1 |-> T]) => [ /= | s2 [ Hunify [ s'' Hgen ] ] ].
+  { by rewrite eqxx -(typ_subst_ext s') => // ? /= /HTfv /gensym_neq ->. }
   rewrite Hunify.
   exists (gensym V1 :: V1), (typ_subst s2 \o s1), s'', (s2 (gensym V1)).
   (do !split) => [ | ? Hx ].
   - by rewrite -(Hgen (typ_fvar (gensym V1))) /= eqxx.
   - rewrite Hs // -Hgen.
-    by apply /typ_subst_ext => ? /(Hs1fv _ Hx) /gensym_neq ->.
+    by apply /typ_subst_ext => ? /= /(Hs1fv _ Hx) /gensym_neq ->.
 Qed.
 
 Lemma typing_complete_update t1 (IHt1 : complete_at t1) t2 (IHt2 : complete_at t2) :
@@ -425,7 +425,7 @@ Proof.
     (do !split) => //= ? Hx.
     by rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) ?typ_subst_comp => /= [ | ? /(Hs1fv _ Hx) /Hs' ]. }
   pose V' := env_fv (env_subst s G) ++ tysch_fv T1.
-  move: (IHt1 V G s (tysch_open (typ_fvar \o instantiate V') T1)) => [ | | V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ] //.
+  move: (IHt1 V G s (tysch_open (instantiate V') T1)) => [ | | V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ] //.
   { exact: (typed_open Ht1). }
   case: (typing_fv Htyping1 HG) => Hs1fv HTfv.
   rewrite Htyping1.
