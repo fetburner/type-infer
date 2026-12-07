@@ -12,7 +12,7 @@ Fixpoint typing V G t :=
   | trm_unit => Some (V, typ_fvar, typ_unit)
   | trm_var x =>
       omap
-        (fun T => let T' := tysch_open (typ_fvar \o instantiate V) T in (typ_fv T' ++ V, typ_fvar, T'))
+        (fun T => let T' := tysch_open (instantiate V) T in (typ_fv T' ++ V, typ_fvar, T'))
         (onth G x)
   | trm_loc _ => None
   | trm_abs t =>
@@ -321,7 +321,7 @@ Proof.
   have HT : {subset tysch_fv T <= env_fv G}.
   { move => ? /env_fv_intro. apply. apply /onthP. by exists x. }
   case: (instantiate_complete V T s s0) => [ ? /HT /HG // | s' Hs' -> ].
-  exists (typ_fv (tysch_open (typ_fvar \o instantiate V) T) ++ V), typ_fvar, s', (tysch_open (typ_fvar \o instantiate V) T).
+  exists (typ_fv (tysch_open (instantiate V) T) ++ V), typ_fvar, s', (tysch_open (instantiate V) T).
   (do !split) => ? /Hs' //.
 Qed.
 
@@ -425,7 +425,7 @@ Proof.
     (do !split) => //= ? Hx.
     by rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) ?typ_subst_comp => /= [ | ? /(Hs1fv _ Hx) /Hs' ]. }
   pose V' := env_fv (env_subst s G) ++ tysch_fv T1.
-  move: (IHt1 V G s (tysch_open (typ_fvar \o instantiate V') T1)) => [ | | V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ] //.
+  move: (IHt1 V G s (tysch_open (instantiate V') T1)) => [ | | V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ] //.
   { exact: (typed_open Ht1). }
   case: (typing_fv Htyping1 HG) => Hs1fv HTfv.
   rewrite Htyping1.

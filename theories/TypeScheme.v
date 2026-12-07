@@ -152,24 +152,25 @@ Proof.
   rewrite typ_fv_open => /orP [ | /hasP [ ? ] ]; eauto.
 Qed.
 
-(* instantiate V renames the bound variables of a type scheme to variables
-   above V. As typ_unify is, it is complete: every instance of a scheme factors
-   through the one it picks, without changing V. *)
-Definition instantiate V := addn (gensym V).
+(* instantiate V instantiates the bound variables of a type scheme with
+   variables above V, as tysch_open (instantiate V). As typ_unify is, it is
+   complete: every instance of a scheme factors through the one it picks,
+   without changing V. *)
+Definition instantiate V x := typ_fvar (gensym V + x).
 
-Lemma instantiate_fresh V y : instantiate V y \notin V.
-Proof. exact /fresh_notin /maximum_sup. Qed.
+Lemma instantiate_fresh V : renaming_avoids (instantiate V) V.
+Proof. move => y. exists (gensym V + y) => //. exact /fresh_notin /maximum_sup. Qed.
 
 Lemma instantiate_complete V T s s0 :
   {subset tysch_fv T <= V} ->
   exists2 s', {in V, s' =1 s} &
-    tysch_open s0 (tysch_subst s T) = typ_subst s' (tysch_open (typ_fvar \o instantiate V) T).
+    tysch_open s0 (tysch_subst s T) = typ_subst s' (tysch_open (instantiate V) T).
 Proof.
   move => HT.
   exists (fun x => if x \in V then s x else s0 (x - gensym V)) => [ ? -> // | ].
-  rewrite typ_subst_open (tysch_subst_ext (fun x => if x \in V then s x else s0 (x - gensym V)) s) => [ | ? /HT -> // ].
+  rewrite typ_subst_open [in RHS](tysch_subst_ext _ s) => [ | ? /HT -> // ].
   apply /tysch_open_ext => ? _ /=.
-  by rewrite (negbTE (instantiate_fresh V _)) addKn.
+  by rewrite (negbTE (fresh_notin _ _ _ (maximum_sup V))) addKn.
 Qed.
 
 Lemma tysch_fv_gen {pT : predType nat} (L : pT) T x :

@@ -263,6 +263,7 @@ Proof.
   rewrite tysch_subst_fvar => ->.
   rewrite -(store_subst_fvar_eq σ M) => [ | ? Hx ]; last by apply: Hσ; rewrite /V mem_cat Hx.
   rewrite -(env_subst_fvar_eq σ G) => [ | ? Hx ]; last by apply: Hσ; rewrite /V !mem_cat Hx orbT.
-  apply: typed_subst_typ. apply: Ht => y. apply: ex_intro2 => //.
-  apply: (contra _ (instantiate_fresh V y)) => Hin. by rewrite /V !mem_cat Hin !orbT.
+  apply: typed_subst_typ. apply: Ht => y.
+  case: (instantiate_fresh V y) => z -> Hz. exists z => //.
+  apply: contra Hz => Hin. by rewrite /V !mem_cat Hin !orbT.
 Qed.
