@@ -156,7 +156,7 @@ Inductive cbv H : trm -> seq trm -> trm -> Prop :=
       cbv H t H' t' ->
       cbv H (trm_ref t) H' (trm_ref t')
   | cbv_deref l v :
-      (forall d, nth d H l = v) ->
+      onth H l = Some v ->
       cbv H (trm_deref (trm_loc l)) H v
   | cbv_deref_1 H' t t' :
       cbv H t H' t' ->
@@ -197,7 +197,7 @@ Lemma cbv_inv H t H' t' :
       if value t1 then H' = rcons H t1 /\ t' = trm_loc (size H)
       else exists2 t1', cbv H t1 H' t1' & t' = trm_ref t1'
   | trm_deref t1 =>
-      if value t1 then exists2 l, t1 = trm_loc l & H' = H /\ forall d, nth d H l = t'
+      if value t1 then exists2 l, t1 = trm_loc l & H' = H /\ onth H l = Some t'
       else exists2 t1', cbv H t1 H' t1' & t' = trm_deref t1'
   | trm_update t1 t2 =>
       if value t1 then
@@ -231,7 +231,7 @@ Lemma cbv_det H t H' t' :
   forall H'' t'', cbv H t H'' t'' -> H' = H'' /\ t' = t''.
 Proof.
   elim=> {t H' t'} /= [ ? ? Hv | ? ? ? ? Hc IH | ? ? ? ? Hv Hc IH
-    | ? Hv | ? ? ? Hc IH | ? ? Hnth | ? ? ? Hc IH
+    | ? Hv | ? ? ? Hc IH | ? ? Hl | ? ? ? Hc IH
     | ? ? Hv | ? ? ? ? Hc IH | ? ? ? ? Hv Hc IH
     | ? ? Hv | ? ? ? ? Hc IH ] ? ? /cbv_inv /=.
   - by rewrite Hv => -[ ? [ <- ] [ -> -> ] ].
@@ -239,7 +239,7 @@ Proof.
   - by rewrite Hv (cbv_valueF Hc) => -[ ? /IH [ -> -> ] -> ].
   - by rewrite Hv => -[ -> -> ].
   - by rewrite (cbv_valueF Hc) => -[ ? /IH [ -> -> ] -> ].
-  - by case=> ? [ <- ] [ -> Hnth' ]; rewrite -(Hnth trm_unit) -(Hnth' trm_unit).
+  - by case=> ? [ <- ] [ -> ]; rewrite Hl => -[ -> ].
   - by rewrite (cbv_valueF Hc) => -[ ? /IH [ -> -> ] -> ].
   - by rewrite Hv => -[ ? [ <- ] [ -> -> ] ].
   - by rewrite (cbv_valueF Hc) => -[ ? /IH [ -> -> ] -> ].
