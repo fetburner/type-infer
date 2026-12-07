@@ -79,32 +79,23 @@ Proof.
   apply /hasP. eauto.
 Qed.
 
-(* Unification is proved once on trees (Unify.v). The node labels of a type
-   are its head symbols other than variables, pickled into nat. *)
-Inductive typ_sym := sym_unit | sym_ref | sym_arrow.
-
-(* Codes stay small, so that conversion on a label is cheap. *)
-Definition sym_code s :=
-  match s with sym_unit => 0 | sym_ref => 1 | sym_arrow => 2 end.
-Definition sym_decode n :=
-  match n with 0 => Some sym_unit | 1 => Some sym_ref | 2 => Some sym_arrow | _ => None end.
-Lemma sym_codeK : pcancel sym_code sym_decode. Proof. by case. Qed.
-HB.instance Definition _ := Countable.copy typ_sym (pcan_type sym_codeK).
-
+(* Unification is proved once on trees (Unify.v). The leaves of a type are
+   its variables, and node labels number its other head symbols: 0 for
+   typ_unit, 1 for typ_ref and 2 for typ_arrow. *)
 Fixpoint tree_of_typ T : tree :=
   match T with
-  | typ_unit => tree_node (pickle sym_unit) [::]
+  | typ_unit => tree_node 0 [::]
   | typ_fvar x => tree_fvar x
-  | typ_ref T => tree_node (pickle sym_ref) [:: tree_of_typ T]
-  | typ_arrow T1 T2 => tree_node (pickle sym_arrow) [:: tree_of_typ T1; tree_of_typ T2]
+  | typ_ref T => tree_node 1 [:: tree_of_typ T]
+  | typ_arrow T1 T2 => tree_node 2 [:: tree_of_typ T1; tree_of_typ T2]
   end.
 
-(* The symbol coded by n applied to Ts; ill-formed nodes become typ_unit,
+(* The symbol numbered n applied to Ts; ill-formed nodes become typ_unit,
    so that typ_of_tree commutes with every substitution. *)
 Definition typ_of_node n Ts :=
-  match (unpickle n : option typ_sym), Ts with
-  | Some sym_ref, [:: T] => typ_ref T
-  | Some sym_arrow, [:: T1; T2] => typ_arrow T1 T2
+  match n, Ts with
+  | 1, [:: T] => typ_ref T
+  | 2, [:: T1; T2] => typ_arrow T1 T2
   | _, _ => typ_unit
   end.
 
@@ -116,7 +107,7 @@ Fixpoint typ_of_tree (t : tree) : typ :=
 
 Lemma typ_subst_typ_of_node s n Ts :
   typ_subst s (typ_of_node n Ts) = typ_of_node n (map (typ_subst s) Ts).
-Proof. by rewrite /typ_of_node; case: (unpickle n : option typ_sym) Ts => [ [ | | ] | ] [ | ? [ | ? [ | ? ? ] ] ]. Qed.
+Proof. by case: n Ts => [ | [ | [ | ? ] ] ] [ | ? [ | ? [ | ? ? ] ] ]. Qed.
 
 Lemma tree_of_typK : cancel tree_of_typ typ_of_tree.
 Proof. by elim => //= [ ? -> | ? -> ? -> ]. Qed.
