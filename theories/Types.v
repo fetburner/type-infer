@@ -1,6 +1,6 @@
 From HB Require Import structures.
 From mathcomp Require Import boot.
-Require Import Unify.
+Require Import Gensym Unify.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
@@ -322,4 +322,23 @@ Proof.
   move: Hunify. rewrite /typ_unify.
   case Hunify: tree_unify => [ ? | ] // [ <- ] ? ? /typ_fv_typ_of_tree /(tree_fv_unify Hunify).
   by rewrite !tree_fv_tree_of_typ.
+Qed.
+
+(* instantiate V renames the bound variables of a type scheme to variables
+   above V. As typ_unify is, it is complete: every instance of a scheme factors
+   through the one it picks, without changing V. *)
+Definition instantiate V := addn (gensym V).
+
+Lemma instantiate_complete V T s s0 :
+  {subset typ_fv T <= V} -> {in typ_fv T, forall x, typ_closed (s x)} ->
+  exists2 s', {in V, s' =1 s} &
+    typ_open s0 (typ_subst s T) = typ_subst s' (typ_open (typ_fvar \o instantiate V) T).
+Proof.
+  move => HT Hclos.
+  exists (fun x => if x \in V then s x else s0 (x - gensym V)) => [ ? -> // | ].
+  rewrite typ_subst_open_distr => [ | /= ? Hx ? ].
+  - rewrite (typ_subst_ext (fun x => if x \in V then s x else s0 (x - gensym V)) s) => [ | ? /HT -> // ].
+    apply /typ_open_ext => ? ? /=.
+    by rewrite (negbTE (fresh_notin _ _ _ (maximum_sup V))) addKn.
+  - by rewrite (HT _ Hx) Hclos.
 Qed.

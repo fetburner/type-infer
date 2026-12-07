@@ -1,5 +1,5 @@
 From mathcomp Require Import boot.
-Require Import Util Types Term.
+Require Import Util Gensym Types Term.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
@@ -250,3 +250,28 @@ Proof.
     + by rewrite andbF.
 Qed.
 Hint Resolve typed_subst_typ : core.
+
+(* A term typed at every renaming of the bound variables of T outside L is
+   typed at every closed instance of T. *)
+Lemma typed_open {M G t T} {L : seq nat} :
+  (forall s, renaming_avoids s L -> typed M G t (typ_open s T)) ->
+  forall {s}, (forall x, typ_closed (s x)) -> typed M G t (typ_open s T).
+Proof.
+  move => Ht s Hs.
+  move: (maximum (env_fv M ++ env_fv G ++ typ_fv T ++ L)) (maximum_sup (env_fv M ++ env_fv G ++ typ_fv T ++ L)) => k Hk.
+  rewrite -(env_subst_fvar M) -(env_subst_fvar G) -(typ_subst_fvar T)
+  -!(env_subst_ext (fun x => if x <= k then typ_fvar x else s (x - k).-1) typ_fvar) => [ | ? Hin | ? Hin ].
+  - rewrite -(typ_subst_ext (fun x => if x <= k then typ_fvar x else s (x - k).-1)) => [ | ? Hin ].
+    { rewrite -(typ_open_ext (typ_subst (fun x => if x <= k then typ_fvar x else s (x - k).-1) \o (typ_fvar \o addn k.+1))) => [ | ? /typ_bv_subst_elim [ ? | [ ? ] ] /= ].
+      - rewrite -typ_subst_open_distr => [ | ? ? ? ].
+        + apply /typed_subst_typ => [ | ? ? ].
+          * apply: Ht => y. apply: ex_intro2 => //. apply: fresh_notin => ? Hin.
+            apply: Hk. by rewrite !mem_cat Hin !orbT.
+          * by rewrite 3!fun_if /= Hs if_same.
+        + by rewrite 3!fun_if /= Hs if_same.
+      - by rewrite addSn ltnNge leq_addr /= subSKn addnC addnK.
+      - by rewrite 3!fun_if /= Hs if_same. }
+    by rewrite Hk // !mem_cat Hin !orbT.
+  - by rewrite Hk // !mem_cat Hin !orbT.
+  - by rewrite Hk // !mem_cat Hin.
+Qed.
