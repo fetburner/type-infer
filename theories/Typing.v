@@ -1,5 +1,5 @@
 From mathcomp Require Import boot.
-Require Import Util Types Term.
+Require Import Util Gensym Types Term.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
