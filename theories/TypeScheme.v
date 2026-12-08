@@ -205,8 +205,7 @@ Proof.
   - by case: (Hs n) => ? ->.
   - by rewrite typ_fv_open HT /= orbF.
   - rewrite cat_nilp => /andP [ /nilP HT1 /IHT2 HT2 ] x.
-    rewrite !mem_cat typ_fv_open HT1 /= orbF => /orP [ -> // | /HT2 -> ].
-    by rewrite orbT.
+    rewrite !mem_cat typ_fv_open HT1 /= orbF => /orP [ -> // | /HT2 -> ]; exact: orbT.
 Qed.
 
 Lemma tysch_fv_gen {pT : predType nat} (L : pT) T x :

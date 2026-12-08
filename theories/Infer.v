@@ -432,8 +432,7 @@ Lemma typing_complete_let t1 (IHt1 : complete_at t1) t2 (IHt2 : complete_at t2) 
 Proof.
   move => V G s T HG /typed_inv /= [ ? [ T1 [ Hgen Ht1 Ht2 ] ] ].
   pose V' := env_fv (env_subst s G) ++ tysch_fv T1.
-  move: (IHt1 V G s (tysch_open (instantiate V') T1)) => [ | | V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ] //.
-  { exact: (typed_open Ht1). }
+  move: (IHt1 V G s _ HG (typed_open Ht1 (instantiate V'))) => [ V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ].
   case: (typing_fv Htyping1 HG) => Hs1fv HTfv.
   rewrite Htyping1 /=.
   have Henv : env_subst s' (env_subst s1 G) = env_subst s G.
@@ -459,7 +458,7 @@ Proof.
       rewrite tysch_open_subst_gen.
       apply /typ_subst_ext => x _ /=.
       case: ifP => // /HL Hx.
-      apply /typ_subst_fvar_eq => ? /Hx. exact: Hσ.
+      by apply /typ_subst_fvar_eq => ? /Hx /Hσ.
     - rewrite Henv. eauto. }
   exists V2, (typ_subst s2 \o s1), s'', T2'.
   (do !split) => //= ? Hx.

@@ -53,10 +53,8 @@ Lemma btyp_subst_ext s s' T :
   { in btyp_fv T, s =1 s' } ->
   btyp_subst s T = btyp_subst s' T.
 Proof.
-  elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
-  - apply. by rewrite inE eqxx.
-  - congr btyp_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hfv;
-    apply /Hext; by rewrite mem_cat Hfv ?orbT.
+  elim: T => //= [ ? /(_ _ (mem_head _ _)) // | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
+  by rewrite IHT1 ?IHT2 // => ? Hx; apply: Hext; rewrite mem_cat Hx ?orbT.
 Qed.
 
 (* The types of the declarative system are those of the internal one. *)
@@ -144,20 +142,16 @@ Lemma bsch_subst_ext s s' T :
   { in bsch_fv T, s =1 s' } ->
   bsch_subst s T = bsch_subst s' T.
 Proof.
-  elim: T => //= [ ? Hext | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
-  - by rewrite Hext // inE eqxx.
-  - congr bsch_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hfv;
-    apply /Hext; by rewrite mem_cat Hfv ?orbT.
+  elim: T => //= [ ? /(_ _ (mem_head _ _)) -> // | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
+  by rewrite IHT1 ?IHT2 // => ? Hx; apply: Hext; rewrite mem_cat Hx ?orbT.
 Qed.
 
 Lemma bsch_open_ext s s' T :
   { in bsch_bv T, s =1 s' } ->
   bsch_open s T = bsch_open s' T.
 Proof.
-  elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
-  - apply. by rewrite inE eqxx.
-  - congr btyp_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hin;
-    apply /Hext; by rewrite mem_cat Hin ?orbT.
+  elim: T => //= [ ? /(_ _ (mem_head _ _)) // | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
+  by rewrite IHT1 ?IHT2 // => ? Hx; apply: Hext; rewrite mem_cat Hx ?orbT.
 Qed.
 
 Lemma btyp_subst_open s s' T :
@@ -314,24 +308,17 @@ Lemma typed_rt_inv M G t T :
       else exists T1, typed_rt M G t1 T1 /\ typed_rt M (bsch_of_btyp T1 :: G) t2 T
   end.
 Proof.
-  elim => {G t T} //= [ ? ? s T | ? ? T | ? ? T1 T2 | ? ? ? T1 | ? ? T | ? ? T | ? ? ? T
-    | L ? ? ? T1 ? -> | ? t1 ? T1 | ? t T T' _ IH Hsub ].
-  - by exists s, T.
+  elim => {G t T} //= [ | | | | | | ? ? ? T | ? ? ? ? ? ? -> | ? t1 ? T1 | ? t ? ? _ IH ? ];
+    eauto.
   - by exists T.
-  - by exists T1, T2.
-  - by exists T1.
-  - by exists T.
-  - by exists T.
-  - by exists T.
-  - by exists L, T1.
   - case: (value t1); last by exists T1.
     exists [::], (bsch_of_btyp T1). split => // ? _.
     by rewrite bsch_open_of_btyp.
   - case: t IH => //= [ /sub_trans | ? [ ? [ ? [ ? /sub_trans ] ] ] | ? [ ? /sub_trans ]
-      | ? [ ? [ ? [ /sub_trans ] ] ] | ? ? [ T1 ? ? ] | ? [ ? /sub_trans ] | ? [ ? ? /sub_trans ]
-      | ? ? [ T0 [ /sub_trans Hu ? ? ] ] | t1 ? ]; eauto 6.
+      | ? [ ? [ ? [ /sub_trans ] ] ] | ? ? [ ? ? ? ] | ? [ ? /sub_trans ] | ? [ ? ? /sub_trans ]
+      | ? ? [ T0 [ /sub_trans ? ? ? ] ] | t1 ? ]; eauto 6.
     + by exists T0; split; eauto.
-    + case: (value t1) => [ [ L [ T1 [ ? ? ] ] ] | [ T1 [ ? ? ] ] ]; [ exists L, T1 | exists T1 ]; eauto.
+    + case: (value t1) => [ [ ? [ ? [ ? ? ] ] ] | [ ? [ ? ? ] ] ]; eauto.
 Qed.
 
 Lemma typed_rt_weaken_store {M G t T} :
@@ -405,15 +392,10 @@ Proof.
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
     | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
     | ? ? ? ? ? _ ? _ IHt2 | ? ? ? ? _ ? ? ] /= ? ? Hr; eauto.
-  - apply /typed_rt_var => //.
-    by rewrite -Hr.
-  - apply /typed_rt_abs; eauto.
-    by apply /IHt => [ [ | ? ] ] /=.
-  - apply /typed_rt_let_poly; eauto.
-    + by rewrite value_rename.
-    + by apply /IHt2 => [ [ | ? ] ] /=.
-  - apply /typed_rt_let_mono; eauto.
-    by apply /IHt2 => [ [ | ? ] ] /=.
+  - by apply /typed_rt_var; rewrite -Hr.
+  - by apply /typed_rt_abs /IHt => [ [ | ? ] ] /=.
+  - apply /typed_rt_let_poly; [ by rewrite value_rename | eauto | by apply /IHt2 => [ [ | ? ] ] /= ].
+  - apply /typed_rt_let_mono; [ eauto | by apply /IHt2 => [ [ | ? ] ] /= ].
 Qed.
 
 Lemma typed_rt_subst_up M G G' s T0 :
@@ -446,13 +428,9 @@ Proof.
     | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
     | ? ? ? ? ? _ ? _ IHt2 | ? ? ? ? _ ? ? ] /= ? ? HG; eauto.
   - by case: (HG _ _ Hx) => ? /typed_rt_open; apply.
-  - apply /typed_rt_abs; eauto.
-    exact /IHt /typed_rt_subst_up.
-  - apply /typed_rt_let_poly; eauto.
-    + exact /value_subst.
-    + exact /IHt2 /typed_rt_subst_up.
-  - apply /typed_rt_let_mono; eauto.
-    exact /IHt2 /typed_rt_subst_up.
+  - exact /typed_rt_abs /IHt /typed_rt_subst_up.
+  - apply /typed_rt_let_poly; [ exact /value_subst | eauto | exact /IHt2 /typed_rt_subst_up ].
+  - apply /typed_rt_let_mono; [ eauto | exact /IHt2 /typed_rt_subst_up ].
 Qed.
 
 Corollary typed_rt_subst_single {M G t t0 T T0} :
@@ -486,37 +464,28 @@ Proof.
     | l ? ? | ? ? ? ? ? IH | ? ? ? ? ? ? IH
     | ? ? Hv | ? ? ? ? Hc IH ] ? /typed_rt_inv /=.
   - case => ? /typed_rt_inv [ ? [ ? [ ] ] ].
-    move => /sub_inv [ // | [ <- <- ] Ht11 Hv | [ ? [ ? [ ? [ ? [ [ <- <- ] [ <- <- ] HT1 HT2 ] ] ] ] ] Ht11 Hv ];
-      exists M; split => //.
-    + apply /(typed_rt_subst_single Ht11 [::]) => ? _.
-      by rewrite bsch_open_of_btyp.
-    + apply: typed_rt_sub HT2.
-      apply /(typed_rt_subst_single Ht11 [::]) => ? _.
-      rewrite bsch_open_of_btyp. exact: typed_rt_sub HT1.
-  - case => ? /IH [ M' [ Ht1' HM' ? ] ] Ht2.
-    exists M'; split => //.
-    exact: typed_rt_app Ht1' (typed_rt_weaken_store Ht2 _ HM').
-  - case => ? Ht1 /IH [ M' [ Ht2' HM' ? ] ].
-    exists M'; split => //.
-    exact: typed_rt_app (typed_rt_weaken_store Ht1 _ HM') Ht2'.
+    move => /sub_inv [ // | [ <- <- ] Ht11 | [ ? [ ? [ ? [ ? [ [ <- <- ] [ <- <- ] ? ? ] ] ] ] ] Ht11 ] ?;
+      exists M; split => //; apply: typed_rt_sub (typed_rt_subst_single Ht11 [::] _) _ => // ? _;
+      rewrite bsch_open_of_btyp; eauto.
+  - case => ? /IH [ M' [ ? ? ? ] ] ?.
+    exists M'; split; eauto using typed_rt_weaken_store.
+  - case => ? ? /IH [ M' [ ? ? ? ] ].
+    exists M'; split; eauto using typed_rt_weaken_store.
   - case => T0 Hsub ?.
-    have ? : store_ext M (rcons M T0).
-    { move => ? ? Hx.
-      by rewrite -cats1 onth_cat -onthTE Hx. }
+    have ? : store_ext M (rcons M T0) by move => ? ? Hx; rewrite -cats1 onth_cat -onthTE Hx.
     exists (rcons M T0); (do !split) => // [ | | ? ].
     + apply: typed_rt_sub Hsub. apply /typed_rt_loc.
       by rewrite -cats1 onth_cat Hsize ltnn subnn.
     + by rewrite !size_rcons Hsize.
     + rewrite !nth_rcons -Hsize.
       by case: ltngtP => // _; apply /(typed_rt_weaken_store (M := M)).
-  - case => ? Hsub /IH [ M' [ ? ? ? ] ].
-    exists M'; split => //. apply: typed_rt_sub Hsub. exact: typed_rt_ref.
+  - case => ? ? /IH [ M' [ ? ? ? ] ].
+    exists M'; split; eauto.
   - case => ? /typed_rt_inv [ ? /sub_inv [ // | [ -> ] | [ ? [ ? [ ? [ ? [ ] ] ] ] ] ] ] //.
-    move => /(onth_nth btyp_unit) <- Hsub.
-    move: Hl => /(onth_nth trm_unit) <-.
-    exists M; split => //. exact: typed_rt_sub Hsub.
-  - case => ? /IH [ M' [ ? ? ? ] ] Hsub.
-    exists M'; split => //. apply: typed_rt_sub Hsub. exact: typed_rt_deref.
+    move => /(onth_nth btyp_unit) <- ?. move: Hl => /(onth_nth trm_unit) <-.
+    exists M; split; eauto.
+  - case => ? /IH [ M' [ ? ? ? ] ] ?.
+    exists M'; split; eauto.
   - case => ? [ Hsub /typed_rt_inv [ ? /sub_inv [ // | [ -> ] | [ ? [ ? [ ? [ ? [ ] ] ] ] ] ] HlM ] ? ] //.
     exists M; (do !split) => // [ | | l' ].
     + by apply: typed_rt_sub Hsub.
@@ -526,18 +495,15 @@ Proof.
     + rewrite nth_set_nth /=.
       case: (@eqP _ l' l) => [ -> | _ ] //.
       by move: HlM => /(onth_nth btyp_unit) ->.
-  - case => ? [ Hsub /IH [ M' [ Ht1' HM' ? ] ] Ht2 ].
-    exists M'; split => //. apply: typed_rt_sub Hsub.
-    exact: typed_rt_update Ht1' (typed_rt_weaken_store Ht2 _ HM').
-  - case => ? [ Hsub Ht1 /IH [ M' [ Ht2' HM' ? ] ] ].
-    exists M'; split => //. apply: typed_rt_sub Hsub.
-    exact: typed_rt_update (typed_rt_weaken_store Ht1 _ HM') Ht2'.
+  - case => ? [ ? /IH [ M' [ ? ? ? ] ] ? ].
+    exists M'; split; eauto using typed_rt_weaken_store.
+  - case => ? [ ? ? /IH [ M' [ ? ? ? ] ] ].
+    exists M'; split; eauto using typed_rt_weaken_store.
   - rewrite Hv => -[ L [ ? [ Ht1 Ht2 ] ] ].
     exists M; split => //.
     exact: typed_rt_subst_single Ht2 L Ht1.
-  - rewrite (cbv_valueF Hc) => -[ ? [ /IH [ M' [ Ht1' HM' ? ] ] Ht2 ] ].
-    exists M'; split => //.
-    exact: typed_rt_let_mono Ht1' (typed_rt_weaken_store Ht2 _ HM').
+  - rewrite (cbv_valueF Hc) => -[ ? [ /IH [ M' [ ? ? ? ] ] ? ] ].
+    exists M'; split; eauto using typed_rt_weaken_store.
 Qed.
 
 Lemma canonical_arrow : forall {v M T1 T2},
@@ -571,18 +537,15 @@ Proof.
   elim: t => [ | ? | ? | ? ? | ? IHt1 ? IHt2 | ? IHt | ? IHt | ? IHt1 ? IHt2 | ? IHt1 ? ? ]
     ? /typed_rt_inv /=; eauto.
   - by case => ? [ ? [ ] ]; rewrite onth0n.
-  - case => ? Ht1 Ht2.
-    move: (IHt1 _ Ht1) => [ /(canonical_arrow^~Ht1) [ ? -> ] | [ ? [ ? ? ] ] ]; eauto.
-    move: (IHt2 _ Ht2) => [ ? | [ ? [ ? ? ] ] ]; eauto.
+  - case => ? /[dup] Ht1 /IHt1 [ /(canonical_arrow^~Ht1) [ ? -> ] | [ ? [ ? ? ] ] ]
+      /IHt2 [ ? | [ ? [ ? ? ] ] ]; eauto.
   - case => ? _ /IHt [ ? | [ ? [ ? ? ] ] ]; eauto.
-  - case => ? Ht _.
-    case: (IHt _ Ht) => [ /(canonical_ref^~Ht) [ l Hl ] | [ ? [ ? ? ] ] ]; last by eauto.
+  - case => ? /[dup] Ht /IHt [ /(canonical_ref^~Ht) [ l Hl ] | [ ? [ ? ? ] ] ] _; last by eauto.
     move: Ht; rewrite Hl => /typed_rt_inv /= [ ? _ HlM ].
     right. exists H, (nth trm_unit H l). apply /cbv_deref.
     by rewrite onthE (nth_map trm_unit) // Hsize -onthTE HlM.
-  - case => ? [ _ Ht1 Ht2 ].
-    move: (IHt1 _ Ht1) => [ /(canonical_ref^~Ht1) [ l -> ] | [ ? [ ? ? ] ] ]; eauto.
-    move: (IHt2 _ Ht2) => [ ? | [ ? [ ? ? ] ] ]; eauto.
+  - case => ? [ _ /[dup] Ht1 /IHt1 [ /(canonical_ref^~Ht1) [ ? -> ] | [ ? [ ? ? ] ] ]
+      /IHt2 [ ? | [ ? [ ? ? ] ] ] ]; eauto.
   - case: ifP => [ ? _ | _ [ ? [ /IHt1 [ ? | [ ? [ ? ? ] ] ] _ ] ] ]; eauto.
 Qed.
 
@@ -620,11 +583,8 @@ Lemma sub_open_bot {T} s :
   nilp (tysch_bv_neg T) ->
   sub (bsch_open bot_inst (bsch_of_tysch T)) (bsch_open s (bsch_of_tysch T)).
 Proof.
-  elim: T => //= [ T _ /nilP HT | T1 _ ? IH2 ].
-  - by rewrite (bsch_open_ext s bot_inst) // bsch_bv_of_tysch HT.
-  - rewrite cat_nilp => /andP [ /nilP HT1 /IH2 ? ].
-    apply: sub_arrow => //.
-    by rewrite (bsch_open_ext s bot_inst) // bsch_bv_of_tysch HT1.
+  elim: T => //= [ ? _ /nilP HT | ? _ ? IH2 /[!cat_nilp] /andP [ /nilP HT /IH2 ? ] ];
+    rewrite (bsch_open_ext s bot_inst) ?bsch_bv_of_tysch ?HT //; exact: sub_arrow.
 Qed.
 
 (* Every instance of a scheme of the declarative system is above an instance
@@ -668,22 +628,18 @@ Proof.
   elim => {G t T}
     [ ? | ? ? s ? Hx | ? ? ? Hl | ? ? ? ? _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
-    | ? ? ? ? _ ? _ ? | L ? ? ? ? ? ? _ IHt1 _ IHt2
-    | ? ? ? ? T1 ? Hneg _ IHt1 _ IHt2 ] /= G' HG; eauto.
-  - case: (HG _ _ Hx) => ? Hx' /(_ s) [ s' Hsub ].
-    exact: typed_rt_sub (typed_rt_var _ (s := s') Hx') Hsub.
+    | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ IHt1 _ IHt2
+    | ? ? ? ? T1 ? ? _ IHt1 _ IHt2 ] /= G' HG; eauto.
+  - case: (HG _ _ Hx) => ? ? /(_ s) [ ? ? ]; eauto.
   - apply /typed_rt_loc.
     by rewrite onth_map Hl.
   - exact /typed_rt_abs /IHt /env_below_cons_mono.
-  - apply: (typed_rt_let_poly _ (L := L)) => //.
-    + exact: brenaming_of_renaming (fun s Hs => IHt1 s Hs _ HG).
-    + apply /IHt2 /env_below_cons => // s. exists (btyp_of_typ \o s).
-      by rewrite btyp_of_typ_open.
+  - apply: typed_rt_let_poly _ (brenaming_of_renaming _ (fun s Hs => IHt1 s Hs _ HG)) _ => //.
+    apply /IHt2 /env_below_cons => // s. by exists (btyp_of_typ \o s); rewrite btyp_of_typ_open.
   - apply: (typed_rt_let_mono _ (T1 := bsch_open bot_inst (bsch_of_tysch T1))).
     + exact: typed_rt_open (brenaming_of_renaming _ (fun s Hs => IHt1 s Hs _ HG)) _.
     + apply /IHt2 /env_below_cons => // s. exists btyp_fvar.
-      rewrite bsch_open_of_btyp btyp_of_typ_open.
-      exact: sub_open_bot _ Hneg.
+      rewrite bsch_open_of_btyp btyp_of_typ_open. exact: sub_open_bot.
 Qed.
 
 (* A typed program reduces in any number of steps only to a value or to a
