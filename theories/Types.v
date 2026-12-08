@@ -79,6 +79,25 @@ Proof.
   apply /hasP. eauto.
 Qed.
 
+(* The variables at dangerous positions (Garrigue 2004, Figure 2): under ref,
+   or anywhere to the left of an arrow. *)
+Fixpoint typ_fv_neg T : seq nat :=
+  match T with
+  | typ_ref T => typ_fv T
+  | typ_arrow T1 T2 => typ_fv T1 ++ typ_fv_neg T2
+  | _ => [::]
+  end.
+
+(* A substitution puts the variables it maps a dangerous variable to at
+   dangerous positions. *)
+Lemma typ_fv_neg_subst s {T x y} :
+  x \in typ_fv_neg T -> y \in typ_fv (s x) -> y \in typ_fv_neg (typ_subst s T).
+Proof.
+  elim: T => //= [ ? _ | ? _ ? IHT2 ]; first exact: typ_fv_subst_intro.
+  rewrite !mem_cat => /orP [ Hx Hy | /IHT2 H /H -> ]; last by rewrite orbT.
+  by rewrite (typ_fv_subst_intro Hx Hy).
+Qed.
+
 (* Unification is proved once on trees (Unify.v). The leaves of a type are
    its variables, and node labels number its other head symbols: 0 for
    typ_unit, 1 for typ_ref and 2 for typ_arrow. *)

@@ -49,6 +49,16 @@ Fixpoint tysch_bv T : seq nat :=
   | tysch_arrow T1 T2 => tysch_bv T1 ++ tysch_bv T2
   end.
 
+(* The bound variables at dangerous positions (Garrigue 2004, Figure 2):
+   under ref, or anywhere to the left of an arrow. Counting those under
+   double negation too keeps principal types. *)
+Fixpoint tysch_bv_neg T : seq nat :=
+  match T with
+  | tysch_ref T => tysch_bv T
+  | tysch_arrow T1 T2 => tysch_bv T1 ++ tysch_bv_neg T2
+  | _ => [::]
+  end.
+
 (* Substitution of types for the free variables. *)
 Fixpoint tysch_subst s T :=
   match T with
@@ -123,6 +133,18 @@ Proof.
   rewrite ?tysch_fv_of_typ ?orbF ?mem_cat ?has_cat ?IHT1 ?IHT2.
 Qed.
 
+Lemma tysch_bv_of_typ T : tysch_bv (tysch_of_typ T) = [::].
+Proof. by elim: T => //= ? -> ? ->. Qed.
+
+Lemma tysch_bv_neg_of_typ T : tysch_bv_neg (tysch_of_typ T) = [::].
+Proof. by elim: T => //= [ ? _ | ? _ ? -> ]; rewrite tysch_bv_of_typ. Qed.
+
+Lemma tysch_bv_subst s T : tysch_bv (tysch_subst s T) = tysch_bv T.
+Proof. by elim: T => //= [ ? | ? -> ? -> ]; rewrite ?tysch_bv_of_typ. Qed.
+
+Lemma tysch_bv_neg_subst s T : tysch_bv_neg (tysch_subst s T) = tysch_bv_neg T.
+Proof. by elim: T => //= [ ? | ? _ | ? _ ? -> ]; rewrite ?tysch_bv_neg_of_typ ?tysch_bv_subst. Qed.
+
 Lemma tysch_open_ext s s' T :
   { in tysch_bv T, s =1 s' } ->
   tysch_open s T = tysch_open s' T.
@@ -173,6 +195,20 @@ Proof.
   by rewrite (negbTE (fresh_notin _ _ _ (maximum_sup V))) addKn.
 Qed.
 
+(* At a renaming, the dangerous variables of an instance of a scheme without
+   dangerous bound variables are free in the scheme. *)
+Lemma typ_fv_neg_open {L : seq nat} {s T} :
+  renaming_avoids s L -> nilp (tysch_bv_neg T) ->
+  {subset typ_fv_neg (tysch_open s T) <= tysch_fv T}.
+Proof.
+  move => Hs. elim: T => //= [ n | ? _ /nilP HT x | ? _ ? IHT2 ].
+  - by case: (Hs n) => ? ->.
+  - by rewrite typ_fv_open HT /= orbF.
+  - rewrite cat_nilp => /andP [ /nilP HT1 /IHT2 HT2 ] x.
+    rewrite !mem_cat typ_fv_open HT1 /= orbF => /orP [ -> // | /HT2 -> ].
+    by rewrite orbT.
+Qed.
+
 Lemma tysch_fv_gen {pT : predType nat} (L : pT) T x :
   x \in tysch_fv (typ_gen L T) -> x \in typ_fv T.
 Proof.
@@ -187,4 +223,23 @@ Lemma tysch_open_subst_gen {pT : predType nat} (L : pT) s s' T :
 Proof.
   elim: T => //= [ x | ? -> | ? -> ? -> ] //.
   by case: (x \in L); rewrite /= ?tysch_open_of_typ.
+Qed.
+
+Lemma tysch_bv_gen {pT : predType nat} (L : pT) T :
+  {subset typ_fv T <= L} -> tysch_bv (typ_gen L T) = [::].
+Proof.
+  elim: T => //= [ x | ? IHT1 ? IHT2 ] HT.
+  - by rewrite HT ?mem_head.
+  - rewrite IHT1 ?IHT2 // => ? Hx; apply: HT; by rewrite mem_cat Hx ?orbT.
+Qed.
+
+(* A type generalized outside its dangerous variables has no dangerous bound
+   variable. *)
+Lemma tysch_bv_neg_gen {pT : predType nat} (L : pT) T :
+  {subset typ_fv_neg T <= L} -> tysch_bv_neg (typ_gen L T) = [::].
+Proof.
+  elim: T => //= [ x | ? _ | ? _ ? IHT2 ] HT.
+  - by case: (x \in L).
+  - exact: tysch_bv_gen.
+  - rewrite tysch_bv_gen ?IHT2 // => ? Hx; apply: HT; by rewrite mem_cat Hx ?orbT.
 Qed.

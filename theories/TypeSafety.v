@@ -5,9 +5,12 @@ Require Import Util Gensym Types TypeScheme Term Typing.
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
 Set SsrOldRewriteGoalsOrder.
 
-(* Type safety goes through an internal system over types with a bottom type,
-   with subtyping, which has progress and preservation. The declarative
-   system translates into it. *)
+(* The relaxed value restriction lacks subject reduction (Garrigue 2004), so
+   type safety goes through an internal system over types with a bottom type,
+   with subtyping and the plain value restriction, which has progress and
+   preservation. The declarative system translates into it: a let that
+   generalizes a term other than a value binds its instance at the bottom
+   type, which is below every instance. *)
 
 
 (* Types of the internal system: the types with a bottom type. *)
@@ -606,6 +609,24 @@ Lemma btyp_of_typ_open s T :
   btyp_of_typ (tysch_open s T) = bsch_open (btyp_of_typ \o s) (bsch_of_tysch T).
 Proof. by elim: T => //= [ ? -> | ? -> ? -> ]. Qed.
 
+Lemma bsch_bv_of_tysch T : bsch_bv (bsch_of_tysch T) = tysch_bv T.
+Proof. by elim: T => //= ? -> ? ->. Qed.
+
+Notation bot_inst := (fun _ : nat => btyp_bot).
+
+(* The instance at the bottom type is below every instance if no bound
+   variable is dangerous. *)
+Lemma sub_open_bot {T} s :
+  nilp (tysch_bv_neg T) ->
+  sub (bsch_open bot_inst (bsch_of_tysch T)) (bsch_open s (bsch_of_tysch T)).
+Proof.
+  elim: T => //= [ T _ /nilP HT | T1 _ ? IH2 ].
+  - by rewrite (bsch_open_ext s bot_inst) // bsch_bv_of_tysch HT.
+  - rewrite cat_nilp => /andP [ /nilP HT1 /IH2 ? ].
+    apply: sub_arrow => //.
+    by rewrite (bsch_open_ext s bot_inst) // bsch_bv_of_tysch HT1.
+Qed.
+
 (* Every instance of a scheme of the declarative system is above an instance
    of the corresponding one of the internal system. *)
 Definition env_below (G : env) (G' : benv) :=
@@ -648,7 +669,7 @@ Proof.
     [ ? | ? ? s ? Hx | ? ? ? Hl | ? ? ? ? _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
     | ? ? ? ? _ ? _ ? | L ? ? ? ? ? ? _ IHt1 _ IHt2
-    | ? ? ? T1 ? _ ? _ IHt2 ] /= G' HG; eauto.
+    | ? ? ? ? T1 ? Hneg _ IHt1 _ IHt2 ] /= G' HG; eauto.
   - case: (HG _ _ Hx) => ? Hx' /(_ s) [ s' Hsub ].
     exact: typed_rt_sub (typed_rt_var _ (s := s') Hx') Hsub.
   - apply /typed_rt_loc.
@@ -658,8 +679,11 @@ Proof.
     + exact: brenaming_of_renaming (fun s Hs => IHt1 s Hs _ HG).
     + apply /IHt2 /env_below_cons => // s. exists (btyp_of_typ \o s).
       by rewrite btyp_of_typ_open.
-  - apply /typed_rt_let_mono; eauto.
-    exact /IHt2 /env_below_cons_mono.
+  - apply: (typed_rt_let_mono _ (T1 := bsch_open bot_inst (bsch_of_tysch T1))).
+    + exact: typed_rt_open (brenaming_of_renaming _ (fun s Hs => IHt1 s Hs _ HG)) _.
+    + apply /IHt2 /env_below_cons => // s. exists btyp_fvar.
+      rewrite bsch_open_of_btyp btyp_of_typ_open.
+      exact: sub_open_bot _ Hneg.
 Qed.
 
 Theorem type_safety t T n H' t' :
