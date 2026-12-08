@@ -108,10 +108,8 @@ Lemma tysch_subst_ext s s' T :
   { in tysch_fv T, s =1 s' } ->
   tysch_subst s T = tysch_subst s' T.
 Proof.
-  elim: T => //= [ ? Hext | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
-  - by rewrite Hext // inE eqxx.
-  - congr tysch_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hfv;
-    apply /Hext; by rewrite mem_cat Hfv ?orbT.
+  elim: T => //= [ ? /(_ _ (mem_head _ _)) -> // | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
+  by rewrite IHT1 ?IHT2 // => ? Hx; apply: Hext; rewrite mem_cat Hx ?orbT.
 Qed.
 
 Corollary tysch_subst_fvar_eq s T :
@@ -149,10 +147,8 @@ Lemma tysch_open_ext s s' T :
   { in tysch_bv T, s =1 s' } ->
   tysch_open s T = tysch_open s' T.
 Proof.
-  elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
-  - apply. by rewrite inE eqxx.
-  - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hin;
-    apply /Hext; by rewrite mem_cat Hin ?orbT.
+  elim: T => //= [ ? /(_ _ (mem_head _ _)) // | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
+  by rewrite IHT1 ?IHT2 // => ? Hx; apply: Hext; rewrite mem_cat Hx ?orbT.
 Qed.
 
 Lemma typ_subst_open s s' T :

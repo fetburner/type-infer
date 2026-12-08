@@ -146,13 +146,7 @@ Lemma typed_inv M G t T :
         & typed M (T1 :: G) t2 T]
   end.
 Proof.
-  case => {G t T} //= [ ? ? s T | ? ? T | ? ? T1 T2 | ? ? ? T1 | ? ? T | ? ? ? T
-    | L ? ? ? T1 ? -> | L ? ? ? T1 ? Hneg ].
-  - by exists s, T.
-  - by exists T.
-  - by exists T1, T2.
-  - by exists T1.
-  - by exists T.
+  case => {G t T} //= [ | | | | | ? ? ? T | L ? ? ? T1 ? -> | L ? ? ? T1 ? Hneg ]; eauto.
   - by exists T.
   - by exists L, T1.
   - by exists L, T1; rewrite Hneg orbT.

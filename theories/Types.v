@@ -41,10 +41,8 @@ Lemma typ_subst_ext s s' T :
   { in typ_fv T, s =1 s' } ->
   typ_subst s T = typ_subst s' T.
 Proof.
-  elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
-  - apply. by rewrite inE eqxx.
-  - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hfv;
-    apply /Hext; by rewrite mem_cat Hfv ?orbT.
+  elim: T => //= [ ? /(_ _ (mem_head _ _)) // | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
+  by rewrite IHT1 ?IHT2 // => ? Hx; apply: Hext; rewrite mem_cat Hx ?orbT.
 Qed.
 
 Corollary typ_subst_fvar_eq s T :
