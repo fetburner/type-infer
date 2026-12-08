@@ -180,6 +180,11 @@ Inductive cbv H : trm -> seq trm -> trm -> Prop :=
 
 Hint Constructors cbv : core.
 
+(* n steps of reduction. *)
+Fixpoint cbv_n n H t H' t' : Prop :=
+  if n is n'.+1 then exists H1 t1, cbv H t H1 t1 /\ cbv_n n' H1 t1 H' t'
+  else H' = H /\ t' = t.
+
 Lemma cbv_valueF {H t H' t'} :
   cbv H t H' t' ->
   value t = false.
