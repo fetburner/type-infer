@@ -41,10 +41,8 @@ Lemma typ_subst_ext s s' T :
   { in typ_fv T, s =1 s' } ->
   typ_subst s T = typ_subst s' T.
 Proof.
-  elim: T => //= [ ? | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
-  - apply. by rewrite inE eqxx.
-  - congr typ_arrow; [ apply /IHT1 | apply /IHT2 ] => ? Hfv;
-    apply /Hext; by rewrite mem_cat Hfv ?orbT.
+  elim: T => //= [ ? /(_ _ (mem_head _ _)) // | ? IHT /IHT -> // | ? IHT1 ? IHT2 Hext ].
+  by rewrite IHT1 ?IHT2 // => ? Hx; apply: Hext; rewrite mem_cat Hx ?orbT.
 Qed.
 
 Corollary typ_subst_fvar_eq s T :
@@ -77,6 +75,25 @@ Corollary typ_fv_subst_intro {s T x y} :
 Proof.
   rewrite typ_fv_subst => ? ?.
   apply /hasP. eauto.
+Qed.
+
+(* The variables at dangerous positions (Garrigue 2004, Figure 2): under ref,
+   or anywhere to the left of an arrow. *)
+Fixpoint typ_fv_neg T : seq nat :=
+  match T with
+  | typ_ref T => typ_fv T
+  | typ_arrow T1 T2 => typ_fv T1 ++ typ_fv_neg T2
+  | _ => [::]
+  end.
+
+(* A substitution puts the variables it maps a dangerous variable to at
+   dangerous positions. *)
+Lemma typ_fv_neg_subst s {T x y} :
+  x \in typ_fv_neg T -> y \in typ_fv (s x) -> y \in typ_fv_neg (typ_subst s T).
+Proof.
+  elim: T => //= [ ? _ | ? _ ? IHT2 ]; first exact: typ_fv_subst_intro.
+  rewrite !mem_cat => /orP [ Hx Hy | /IHT2 H /H -> ]; last by rewrite orbT.
+  by rewrite (typ_fv_subst_intro Hx Hy).
 Qed.
 
 (* Unification is proved once on trees (Unify.v). The leaves of a type are

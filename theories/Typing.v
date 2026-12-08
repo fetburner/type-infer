@@ -118,9 +118,12 @@ Inductive typed (M : seq typ) : env -> trm -> typ -> Prop :=
       (forall s, renaming_avoids s L -> typed M G t1 (tysch_open s T1)) ->
       typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2
-  | typed_let_mono {G t1 t2 T1 T2} :
-      typed M G t1 T1 ->
-      typed M (tysch_of_typ T1 :: G) t2 T2 ->
+  (* The relaxed value restriction (Garrigue 2004): a let generalizes any
+     term at the variables outside dangerous positions. *)
+  | typed_let_cov {L : seq nat} {G t1 t2 T1 T2} :
+      nilp (tysch_bv_neg T1) ->
+      (forall s, renaming_avoids s L -> typed M G t1 (tysch_open s T1)) ->
+      typed M (T1 :: G) t2 T2 ->
       typed M G (trm_let t1 t2) T2.
 Hint Constructors typed : core.
 
@@ -137,26 +140,16 @@ Lemma typed_inv M G t T :
   | trm_deref t => typed M G t (typ_ref T)
   | trm_update t1 t2 => exists T',
       [/\ T = typ_unit, typed M G t1 (typ_ref T') & typed M G t2 T']
-  | trm_let t1 t2 =>
-      if value t1 then
-        exists (L : seq nat) T1,
-          (forall s, renaming_avoids s L -> typed M G t1 (tysch_open s T1)) /\
-          typed M (T1 :: G) t2 T
-      else exists T1, typed M G t1 T1 /\ typed M (tysch_of_typ T1 :: G) t2 T
+  | trm_let t1 t2 => exists (L : seq nat) T1,
+      [/\ value t1 || nilp (tysch_bv_neg T1),
+        forall s, renaming_avoids s L -> typed M G t1 (tysch_open s T1)
+        & typed M (T1 :: G) t2 T]
   end.
 Proof.
-  case => {G t T} //= [ ? ? s T | ? ? T | ? ? T1 T2 | ? ? ? T1 | ? ? T | ? ? ? T
-    | L ? ? ? T1 ? -> | ? t1 ? T1 ? ? ? ].
-  - by exists s, T.
-  - by exists T.
-  - by exists T1, T2.
-  - by exists T1.
-  - by exists T.
+  case => {G t T} //= [ | | | | | ? ? ? T | L ? ? ? T1 ? -> | L ? ? ? T1 ? Hneg ]; eauto.
   - by exists T.
   - by exists L, T1.
-  - case: (value t1); last by exists T1.
-    exists [::], (tysch_of_typ T1). split => // ? _.
-    by rewrite tysch_open_of_typ.
+  - by exists L, T1; rewrite Hneg orbT.
 Qed.
 
 Lemma typed_weaken_up G G' T0 :
@@ -180,14 +173,14 @@ Proof.
     [ ? | ? ? s ? Hx | ? ? ? ? | ? ? ? ? _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
     | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? ? _ ? _ IHt2
-    | ? ? ? ? ? _ ? _ IHt2 ] /= ? ? ? HG'; eauto.
+    | ? ? ? ? ? ? ? _ ? _ IHt2 ] /= ? ? ? HG'; eauto.
   - case: (HG' _ _ Hx) => ? ? /(_ s) [ ? -> ].
     exact: typed_var.
   - apply /typed_abs.
     exact /IHt /typed_weaken_up.
   - apply /typed_let_poly; eauto.
     exact /IHt2 /typed_weaken_up.
-  - apply /typed_let_mono; eauto.
+  - apply /typed_let_cov; eauto.
     exact /IHt2 /typed_weaken_up.
 Qed.
 
@@ -212,6 +205,30 @@ Proof.
   apply /(typed_weaken Htyped _ _ Hstore); eauto.
 Qed.
 
+(* The premise of the let rules on t1 survives a type substitution, at the
+   renamings that also avoid the free variables. *)
+Lemma typed_subst_typ_avoids {M G t T} {L : seq nat} :
+  (forall s, renaming_avoids s L ->
+    forall s0, typed (store_subst s0 M) (env_subst s0 G) t (typ_subst s0 (tysch_open s T))) ->
+  forall s0 s, renaming_avoids s ((store_fv M ++ env_fv G ++ tysch_fv T) ++ L) ->
+  typed (store_subst s0 M) (env_subst s0 G) t (tysch_open s (tysch_subst s0 T)).
+Proof.
+  move => Ht s0 s' Hs'.
+  pose V := store_fv M ++ env_fv G ++ tysch_fv T.
+  pose s1 x := if x \in V then s0 x else typ_fvar x.
+  rewrite -(store_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V mem_cat Hx.
+  rewrite -(env_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V !mem_cat Hx orbT.
+  rewrite -(tysch_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V !mem_cat Hx !orbT.
+  rewrite (tysch_open_ext s' (typ_subst s1 \o s')) => [ | y _ /= ].
+  - rewrite -typ_subst_open.
+    apply: Ht => y.
+    case: (Hs' y) => z ->.
+    rewrite mem_cat negb_or => /andP [ _ ? ].
+    by exists z.
+  - case: (Hs' y) => z -> /=.
+    by rewrite /s1 mem_cat negb_or => /andP [ /negbTE -> _ ].
+Qed.
+
 Lemma typed_subst_typ M G t T :
   typed M G t T ->
   forall s,
@@ -220,8 +237,8 @@ Proof.
   elim => {G t T}
     [ ? | ? ? ? T Hx | ? ? ? Hl | ? ? ? ? _ IHt
     | ? ? ? ? ? _ ? _ ? | ? ? ? _ ? | ? ? ? _ ?
-    | ? ? ? ? _ ? _ ? | L G ? ? T1 ? ? _ IHt1 _ IHt2
-    | ? ? ? ? ? _ ? _ IHt2 ] s0 /=; eauto.
+    | ? ? ? ? _ ? _ ? | ? ? ? ? ? ? Hv _ IHt1 _ IHt2
+    | ? ? ? ? ? ? ? _ IHt1 _ IHt2 ] s0 /=; eauto.
   - rewrite typ_subst_open.
     apply /typed_var.
     by rewrite onth_map Hx.
@@ -230,23 +247,9 @@ Proof.
   - apply /typed_abs.
     rewrite -tysch_subst_of_typ.
     exact /IHt.
-  - pose V := store_fv M ++ env_fv G ++ tysch_fv T1.
-    pose s1 x := if x \in V then s0 x else typ_fvar x.
-    apply /(typed_let_poly _ (L := V ++ L)) => [ // | s' Hs' | ]; [ | exact /IHt2 ].
-    rewrite -(store_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V mem_cat Hx.
-    rewrite -(env_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V !mem_cat Hx orbT.
-    rewrite -(tysch_subst_ext s1 s0) => [ | ? Hx ]; last by rewrite /s1 /V !mem_cat Hx !orbT.
-    rewrite (tysch_open_ext s' (typ_subst s1 \o s')) => [ | y _ /= ].
-    + rewrite -typ_subst_open.
-      apply: IHt1 => y.
-      case: (Hs' y) => z ->.
-      rewrite mem_cat negb_or => /andP [ _ ? ].
-      by exists z.
-    + case: (Hs' y) => z -> /=.
-      by rewrite /s1 mem_cat negb_or => /andP [ /negbTE -> _ ].
-  - apply /typed_let_mono; eauto.
-    rewrite -tysch_subst_of_typ.
-    exact /IHt2.
+  - exact: typed_let_poly Hv (typed_subst_typ_avoids IHt1 s0) (IHt2 s0).
+  - apply: typed_let_cov (typed_subst_typ_avoids IHt1 s0) (IHt2 s0).
+    by rewrite tysch_bv_neg_subst.
 Qed.
 Hint Resolve typed_subst_typ : core.
 

@@ -60,7 +60,10 @@ Fixpoint typing V G t :=
       match typing V G t1 with
       | None => None
       | Some (V1, s1, T1) =>
-          let T1' := if value t1 then typ_gen (env_fv (env_subst s1 G)) T1 else tysch_of_typ T1 in
+          (* A term other than a value is generalized outside its dangerous
+             variables too, as Garrigue's CovClose does. *)
+          let L := env_fv (env_subst s1 G) ++ (if value t1 then [::] else typ_fv_neg T1) in
+          let T1' := typ_gen L T1 in
           match typing V1 (T1' :: env_subst s1 G) t2 with
           | None => None
           | Some (V2, s2, T2) => Some (V2, typ_subst s2 \o s1, T2)
@@ -78,6 +81,16 @@ Proof. by []. Qed.
 (* (fun f -> f f) (fun x -> x) *)
 Example typing_self_app :
   typing [::] [::] (trm_app (trm_abs (trm_app (trm_var 0) (trm_var 0))) (trm_abs (trm_var 0))) = None.
+Proof. by []. Qed.
+
+(* raise : forall a, unit -> a |- let x = (fun y -> y) (raise ()) in x x
+   x is generalized although its definition is not a value. *)
+Example typing_let_relaxed :
+  omap (fun '(_, _, T) => T)
+    (typing [::] [:: tysch_arrow tysch_unit (tysch_bvar 0)]
+      (trm_let (trm_app (trm_abs (trm_var 0)) (trm_app (trm_var 0) trm_unit))
+        (trm_app (trm_var 0) (trm_var 0))))
+  = Some (typ_fvar 13).
 Proof. by []. Qed.
 
 (* The statement of typing_sound for one term. Each case of the induction is
@@ -158,17 +171,22 @@ Lemma typing_sound_let t1 (IHt1 : sound_at t1) t2 (IHt2 : sound_at t2) :
   sound_at (trm_let t1 t2).
 Proof.
   move => V ? G ? ? /=.
-  case Htyping1: (typing V G t1) => [ [ [ V1 s1 ] ? ] | ] //=.
+  case Htyping1: (typing V G t1) => [ [ [ V1 s1 ] T1 ] | ] //=.
   case Htyping2 : (typing V1 _ t2) => [ [ [ ? s2 ] ? ] | ] // -[ _ <- <- ].
   move: Htyping1 => /IHt1 ?.
-  move: Htyping2 => /IHt2 /=.
+  move: Htyping2 => /IHt2 /= Ht2.
   rewrite -env_subst_comp.
-  case Hvalue : (value t1); rewrite ?tysch_subst_of_typ => Ht2.
-  - apply: (typed_let_poly _ (L := [::]) Hvalue _ Ht2) => s _.
-    rewrite tysch_open_subst_gen (env_subst_ext s2 (fun x => if x \in env_fv (env_subst s1 G) then s2 x else s x)) => [ | ? -> // ].
-    exact /(typed_subst_typ [::]).
-  - apply: (typed_let_mono _ _ Ht2).
-    exact /(typed_subst_typ [::]).
+  set L := env_fv (env_subst s1 G) ++ _ in Ht2.
+  have Ht1 : forall s, renaming_avoids s [::] ->
+    typed [::] (env_subst s2 (env_subst s1 G)) t1 (tysch_open s (tysch_subst s2 (typ_gen L T1))).
+  { move => s _.
+    rewrite tysch_open_subst_gen (env_subst_ext s2 (fun x => if x \in L then s2 x else s x)) => [ | ? Hx ].
+    - exact /(typed_subst_typ [::]).
+    - by rewrite mem_cat Hx. }
+  case Hvalue : (value t1); first exact: typed_let_poly Hvalue Ht1 Ht2.
+  apply: typed_let_cov Ht1 Ht2.
+  rewrite tysch_bv_neg_subst tysch_bv_neg_gen // => ? Hx.
+  by rewrite /L Hvalue mem_cat Hx orbT.
 Qed.
 
 Theorem typing_sound t : sound_at t.
@@ -286,7 +304,7 @@ Proof.
   case Htyping2: (typing V1 _ t2) => [ [ [ ? s2 ] ? ] | ] // -[ <- <- <- ] HG.
   move: Htyping1 => /IHt1 /(_ HG) [ Hs1 HT1 ].
   move: Htyping2 => /IHt2 [ ? /mem_catP [ | /(env_fv_subst_sub Hs1 HG) // ] | Hs2 ? ].
-  { case: (value t1) => /= [ /tysch_fv_gen | ]; rewrite ?tysch_fv_of_typ; exact: HT1. }
+  { move => /tysch_fv_gen. exact: HT1. }
   split => // ? /Hs1. exact: typ_fv_subst_sub.
 Qed.
 
@@ -412,38 +430,35 @@ Qed.
 Lemma typing_complete_let t1 (IHt1 : complete_at t1) t2 (IHt2 : complete_at t2) :
   complete_at (trm_let t1 t2).
 Proof.
-  move => V G s T HG /typed_inv /=.
-  case: (value t1) => [ [ ? [ T1 [ Ht1 Ht2 ] ] ] | [ T1 [ Ht1 ? ] ] ]; last first.
-  { move: (IHt1 V G s T1) => [ ] // V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ].
-    case: (typing_fv Htyping1 HG) => Hs1fv HT1'fv.
-    rewrite Htyping1.
-    move: (IHt2 V1 (tysch_of_typ T1' :: env_subst s1 G) s' T) =>
-      /= [ ? /mem_catP [ | /(env_fv_subst_sub Hs1fv HG) ] // | | V2 [ s2 [ s'' [ T2' [ -> ? Hs' ] ] ] ] ].
-    { rewrite tysch_fv_of_typ. exact: HT1'fv. }
-    { by rewrite tysch_subst_of_typ -HT env_subst_comp -(env_subst_ext s) => // ? /= /HG /Hs. }
-    exists V2, (typ_subst s2 \o s1), s'', T2'.
-    (do !split) => //= ? Hx.
-    by rewrite Hs // (typ_subst_ext s' (typ_subst s'' \o s2)) ?typ_subst_comp => /= [ | ? /(Hs1fv _ Hx) /Hs' ]. }
+  move => V G s T HG /typed_inv /= [ ? [ T1 [ Hgen Ht1 Ht2 ] ] ].
   pose V' := env_fv (env_subst s G) ++ tysch_fv T1.
-  move: (IHt1 V G s (tysch_open (instantiate V') T1)) => [ | | V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ] //.
-  { exact: (typed_open Ht1). }
+  move: (IHt1 V G s _ HG (typed_open Ht1 (instantiate V'))) => [ V1 [ s1 [ s' [ T1' [ Htyping1 HT Hs ] ] ] ] ].
   case: (typing_fv Htyping1 HG) => Hs1fv HTfv.
-  rewrite Htyping1.
+  rewrite Htyping1 /=.
   have Henv : env_subst s' (env_subst s1 G) = env_subst s G.
   { by rewrite env_subst_comp -(env_subst_ext s) => // ? /= /HG /Hs. }
-  move: (IHt2 V1 (typ_gen (env_fv (env_subst s1 G)) T1' :: env_subst s1 G) s' T) =>
+  set L := env_fv (env_subst s1 G) ++ _.
+  (* s' sends the variables that W does not generalize to free variables of
+     the instance. A dangerous one goes to dangerous variables, which are free
+     in T1 since T1 has no dangerous bound variable. *)
+  have HL : {in L, forall x, {subset typ_fv (s' x) <= V'}}.
+  { move => x. rewrite mem_cat => /orP [ Hx y Hy | ].
+    - by rewrite /V' mem_cat -Henv (env_fv_subst_intro _ _ x).
+    - case: (value t1) Hgen => //= Hneg /(typ_fv_neg_subst s') Hx y /Hx.
+      rewrite -HT => /(typ_fv_neg_open (instantiate_fresh V') Hneg) Hy.
+      by rewrite /V' mem_cat Hy orbT. }
+  move: (IHt2 V1 (typ_gen L T1' :: env_subst s1 G) s' T) =>
     /= [ ? /mem_catP [ /tysch_fv_gen /HTfv | /(env_fv_subst_sub Hs1fv HG) ] // | | V2 [ s2 [ s'' [ T2' [ -> ? Hs' ] ] ] ] ].
   { apply /(typed_weaken_env Ht2) => [ [ ? /= [ <- ] | ? ? ] ] /=.
-    - exists (tysch_subst s' (typ_gen (env_fv (env_subst s1 G)) T1')) => // s0.
+    - exists (tysch_subst s' (typ_gen L T1')) => // s0.
       case: (instantiate_complete V' T1 typ_fvar s0) => [ ? Hx | σ Hσ ].
       { by rewrite /V' mem_cat Hx orbT. }
       rewrite tysch_subst_fvar HT typ_subst_comp => ->.
       exists (typ_subst σ \o s').
       rewrite tysch_open_subst_gen.
       apply /typ_subst_ext => x _ /=.
-      case: ifP => // ?.
-      apply /typ_subst_fvar_eq => ? ?. apply: Hσ.
-      by rewrite /V' mem_cat -Henv (env_fv_subst_intro _ _ x).
+      case: ifP => // /HL Hx.
+      by apply /typ_subst_fvar_eq => ? /Hx /Hσ.
     - rewrite Henv. eauto. }
   exists V2, (typ_subst s2 \o s1), s'', T2'.
   (do !split) => //= ? Hx.

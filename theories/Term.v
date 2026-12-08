@@ -210,20 +210,10 @@ Lemma cbv_inv H t H' t' :
   | _ => False
   end.
 Proof.
-  case=> {t H' t'} /= [ t11 ? -> | ? ? t1' ? Hc | ? ? ? t2' -> Hc
-    | ? -> | ? ? t' Hc | l ? ? | ? ? t' Hc
-    | l ? -> | ? ? t1' ? Hc | ? ? ? t2' -> Hc
-    | ? ? -> | ? ? t1' ? Hc ] //.
-  - by exists t11.
-  - by rewrite (cbv_valueF Hc); exists t1'.
-  - by rewrite (cbv_valueF Hc); exists t2'.
-  - by rewrite (cbv_valueF Hc); exists t'.
-  - by exists l.
-  - by rewrite (cbv_valueF Hc); exists t'.
-  - by exists l.
-  - by rewrite (cbv_valueF Hc); exists t1'.
-  - by rewrite (cbv_valueF Hc); exists t2'.
-  - by rewrite (cbv_valueF Hc); exists t1'.
+  case=> {t H' t'} /= [ ? ? -> | ? ? ? ? /[dup] /cbv_valueF -> | ? ? ? ? -> /[dup] /cbv_valueF ->
+    | ? -> | ? ? ? /[dup] /cbv_valueF -> | ? ? ? | ? ? ? /[dup] /cbv_valueF ->
+    | ? ? -> | ? ? ? ? /[dup] /cbv_valueF -> | ? ? ? ? -> /[dup] /cbv_valueF ->
+    | ? ? -> | ? ? ? ? /[dup] /cbv_valueF -> ]; eauto.
 Qed.
 
 Lemma cbv_det H t H' t' :
