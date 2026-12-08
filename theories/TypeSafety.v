@@ -1,5 +1,6 @@
 From HB Require Import structures.
 From mathcomp Require Import boot.
+From Stdlib Require Import Relation_Operators Operators_Properties.
 Require Import Util Gensym Types TypeScheme Term Typing.
 
 (* MathComp < 2.4 set this globally; the proofs rely on its goal order. *)
@@ -585,15 +586,14 @@ Proof.
   - case: ifP => [ ? _ | _ [ ? [ /IHt1 [ ? | [ ? [ ? ? ] ] ] _ ] ] ]; eauto.
 Qed.
 
-Lemma typed_rt_safety n : forall H M t H' t' T,
-  store_typed M [::] H -> typed_rt M [::] t T -> cbv_n n H t H' t' ->
-  value t' \/ exists H'' t'', cbv H' t' H'' t''.
+Lemma typed_rt_safety {c c'} :
+  clos_refl_trans_1n _ (fun c c' => cbv c.1 c.2 c'.1 c'.2) c c' ->
+  forall M T, store_typed M [::] c.1 -> typed_rt M [::] c.2 T ->
+  value c'.2 \/ exists H t, cbv c'.1 c'.2 H t.
 Proof.
-  elim: n => [ | ? IHn ] H M t ? ? T HH Ht /=.
-  - move => [ -> -> ]. exact: progress HH _ _ Ht.
-  - move => [ ? [ ? [ /(preservation _ _ _ HH) /(_ _ Ht) [ ? [ Ht' _ HH' ] ] ] ] ]. exact: IHn HH' Ht'.
+  elim => [ ? ? ? HH /(progress _ _ HH) // | ? ? ? Hc _ IH ? ? HH ].
+  move => /(preservation _ _ _ HH _ _ _ Hc) [ ? [ Ht' _ HH' ] ]. exact: IH HH' Ht'.
 Qed.
-
 
 (* The translation of the declarative system into the internal one. *)
 Fixpoint bsch_of_tysch T :=
@@ -686,12 +686,15 @@ Proof.
       exact: sub_open_bot _ Hneg.
 Qed.
 
-Theorem type_safety t T n H' t' :
-  typed [::] [::] t T -> cbv_n n [::] t H' t' ->
+(* A typed program reduces in any number of steps only to a value or to a
+   term that reduces further. *)
+Theorem type_safety t T H' t' :
+  typed [::] [::] t T ->
+  clos_refl_trans _ (fun c c' => cbv c.1 c.2 c'.1 c'.2) ([::], t) (H', t') ->
   value t' \/ exists H'' t'', cbv H' t' H'' t''.
 Proof.
-  move => /typed_rt_of_typed /(_ [::]) Ht.
-  apply: (typed_rt_safety _ _ [::]); last apply: Ht.
+  move => /typed_rt_of_typed /(_ [::]) Ht Hc.
+  apply: (typed_rt_safety (clos_rt_rt1n _ _ _ _ Hc) [::]); last apply: Ht.
   - split => // ?. by rewrite !nth_nil.
   - by move => ? ?; rewrite onth0n.
 Qed.
